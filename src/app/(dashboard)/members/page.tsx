@@ -14,6 +14,10 @@ async function fetchMembersList(): Promise<Member[]> {
   return (data as Member[]) || [];
 }
 
+function removeIndiaCountryCode(phone: string): string {
+  return phone.replace(/^\s*\+91[\s().-]*/, "").replace(/\s+/g, "");
+}
+
 export default function MembersPage() {
   const [members, setMembers] = useState<Member[]>([]);
   const [loading, setLoading] = useState(true);
@@ -213,6 +217,16 @@ export default function MembersPage() {
 
   async function handleCreateAndScan(e: React.FormEvent) {
     e.preventDefault();
+    if (!/^[^\s@]+@srmist\.edu\.in$/i.test(email.trim())) {
+      alert("Use your @srmist.edu.in email address.");
+      return;
+    }
+    const normalizedPhone = removeIndiaCountryCode(phone).trim();
+    if (!normalizedPhone) {
+      alert("Phone number is required.");
+      return;
+    }
+
     const { data: member, error } = await supabase
       .from("members")
       .upsert(
@@ -220,8 +234,8 @@ export default function MembersPage() {
           reg_no: regNo.trim().toUpperCase(),
           full_name: fullName.trim(),
           role,
-          email: email.trim() || null,
-          phone: phone.trim() || null,
+          email: email.trim(),
+          phone: normalizedPhone,
           is_active: true,
         },
         { onConflict: "reg_no" }
@@ -319,15 +333,19 @@ export default function MembersPage() {
           <input
             required
             type="email"
-            placeholder="Member email"
+            pattern="[^@]+@[sS][rR][mM][iI][sS][tT][.]edu[.]in"
+            title="Use an @srmist.edu.in email address"
+            placeholder="name@srmist.edu.in"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
           />
           <input
-            placeholder="Phone Number (optional)"
+            required
+            type="tel"
+            placeholder="Phone Number"
             value={phone}
-            onChange={(e) => setPhone(e.target.value)}
+            onChange={(e) => setPhone(removeIndiaCountryCode(e.target.value))}
             className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
           />
           <div className="flex justify-end items-center sm:col-span-2 lg:col-span-1">

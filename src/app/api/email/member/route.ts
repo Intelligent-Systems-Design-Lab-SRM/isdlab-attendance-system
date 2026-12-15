@@ -32,7 +32,7 @@ function isMember(value: unknown): value is NotificationMember {
     typeof member.reg_no === "string" &&
     isMemberRole(member.role) &&
     typeof member.email === "string" &&
-    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(member.email) &&
+    /^[^\s@]+@srmist\.edu\.in$/i.test(member.email) &&
     (member.phone === null || typeof member.phone === "string") &&
     (member.rfid_uid === null || typeof member.rfid_uid === "string") &&
     typeof member.is_active === "boolean" &&
