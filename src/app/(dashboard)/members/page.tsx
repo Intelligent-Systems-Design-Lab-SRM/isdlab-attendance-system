@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { Member, MemberRole } from "@/lib/types";
 import { getTodayIST } from "@/lib/date";
@@ -36,6 +36,7 @@ export default function MembersPage() {
     message: string;
     error: boolean;
   } | null>(null);
+  const activeScanCancellation = useRef<(() => void) | null>(null);
 
   const loadMembers = useCallback(async () => {
     const data = await fetchMembersList();
@@ -73,6 +74,10 @@ export default function MembersPage() {
 
   async function triggerPiScan(member: Member) {
     const shouldSendWelcome = !member.rfid_uid;
+    let cancelRequested = false;
+    activeScanCancellation.current = () => {
+      cancelRequested = true;
+    };
     setActiveMemberName(member.full_name);
     setScannedUid(null);
     setEmailNotice(null);
@@ -102,12 +107,28 @@ export default function MembersPage() {
       .single();
 
     if (error || !session) {
+      activeScanCancellation.current = null;
       alert("Failed to send scan trigger: " + error?.message);
       setScanStatus("idle");
       return;
     }
 
+    if (cancelRequested) {
+      const { error: cancelError } = await supabase
+        .from("enrollment_sessions")
+        .update({ expires_at: new Date().toISOString() })
+        .eq("id", session.id)
+        .eq("status", "waiting");
+      activeScanCancellation.current = null;
+      if (cancelError) {
+        console.error("Failed to cancel enrollment scan:", cancelError);
+        alert("Could not stop the enrollment scan: " + cancelError.message);
+      }
+      return;
+    }
+
     let scanFinished = false;
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
     const channel = supabase
       .channel(`enroll-${session.id}`)
       .on(
@@ -122,10 +143,10 @@ export default function MembersPage() {
           const updated = payload.new as { status: string; scanned_uid: string | null };
           if (updated.status === "completed" && !scanFinished) {
             scanFinished = true;
+            cleanupRealtimeScan();
             setScannedUid(updated.scanned_uid);
             setScanStatus("completed");
             loadMembers();
-            supabase.removeChannel(channel);
             if (shouldSendWelcome) {
               sendMemberNotification("welcome", {
                 ...member,
@@ -142,20 +163,50 @@ export default function MembersPage() {
                   })
                 );
             }
-          } else if (updated.status === "duplicate_card") {
+          } else if (updated.status === "duplicate_card" && !scanFinished) {
             scanFinished = true;
+            cleanupRealtimeScan();
             setScannedUid(updated.scanned_uid);
             setScanStatus("duplicate_card");
-            supabase.removeChannel(channel);
           }
         }
       )
       .subscribe();
 
-    setTimeout(() => {
+    let cancelActiveScan: (() => void) | null = null;
+    function cleanupRealtimeScan() {
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+      if (activeScanCancellation.current === cancelActiveScan) {
+        activeScanCancellation.current = null;
+      }
+      void supabase.removeChannel(channel);
+    }
+
+    cancelActiveScan = () => {
       if (scanFinished) return;
       scanFinished = true;
-      supabase.removeChannel(channel);
+      cleanupRealtimeScan();
+      void supabase
+        .from("enrollment_sessions")
+        .update({ expires_at: new Date().toISOString() })
+        .eq("id", session.id)
+        .eq("status", "waiting")
+        .then(({ error: cancelError }) => {
+          if (cancelError) {
+            console.error("Failed to cancel enrollment scan:", cancelError);
+            alert("Could not stop the enrollment scan: " + cancelError.message);
+          }
+        });
+    };
+    activeScanCancellation.current = cancelActiveScan;
+
+    timeoutId = setTimeout(() => {
+      if (scanFinished) return;
+      scanFinished = true;
+      cleanupRealtimeScan();
       setScanStatus("expired");
     }, 60_000);
   }
@@ -359,7 +410,10 @@ export default function MembersPage() {
 
               <button
                 type="button"
-                onClick={() => setScanStatus("idle")}
+                onClick={() => {
+                  setScanStatus("idle");
+                  activeScanCancellation.current?.();
+                }}
                 className="w-full py-2 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-sm font-medium text-zinc-900 dark:text-zinc-100 transition"
               >
                 Close
