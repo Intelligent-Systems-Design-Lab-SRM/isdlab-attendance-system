@@ -1,0 +1,5 @@
+supabase==2.10.0
+python-dotenv==1.0.1
+gpiozero==2.0.1
+lgpio==0.2.2.0
+spidev==3.6
