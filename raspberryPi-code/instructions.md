@@ -84,6 +84,7 @@ Expected console output:
 - Tap a card on the **Outside Reader** → logs `[IN] ...`, lights Green LED, triggers relay.
 - Tap a card on the **Inside Reader** → logs `[OUT] ...`, lights Green LED, triggers relay.
 - Click **Save & Scan Card on Pi** on `attendance.islab.in` → Yellow LED turns solid ON; tap any card on either reader to bind it and turn the Yellow LED OFF.
+- Each SPI reader is automatically reinitialized every five minutes to recover from transient reader lockups.
 
 ---
 

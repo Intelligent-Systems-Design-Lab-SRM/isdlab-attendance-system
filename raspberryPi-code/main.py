@@ -4,6 +4,8 @@ import local_db
 from hardware import HardwareController
 from sync_worker import SyncManager
 
+READER_REINIT_INTERVAL_SECONDS = 300
+
 
 def handle_tap(uid: str, direction: str, hw: HardwareController, sync: SyncManager):
     # Enrollment mode captures tap from EITHER outside or inside scanner
@@ -54,10 +56,22 @@ def main():
     reader_out = MFRC522Single(bus=0, device=config.READER_OUT_SPI_DEV, rst_pin=config.READER_OUT_RST_PIN)
 
     recent_taps = {}  # key: (direction, uid) -> timestamp
+    last_reader_init = {
+        "IN": time.monotonic(),
+        "OUT": time.monotonic(),
+    }
 
     print("[READY] Dual MFRC522 Attendance Daemon active (CE0=IN, CE1=OUT).")
     while True:
         for direction, reader in (("IN", reader_in), ("OUT", reader_out)):
+            if (
+                time.monotonic() - last_reader_init[direction]
+                >= READER_REINIT_INTERVAL_SECONDS
+            ):
+                print(f"[RFID] Reinitializing {direction} reader.")
+                reader.PCD_Init()
+                last_reader_init[direction] = time.monotonic()
+
             uid = reader.poll_uid()
             if uid:
                 now = time.time()

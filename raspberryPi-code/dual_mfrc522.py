@@ -33,7 +33,7 @@ class MFRC522Single:
         self.spi = spidev.SpiDev()
         self.spi.open(bus, device)
         self.spi.max_speed_hz = 1000000
-        self.init_chip()
+        self.PCD_Init()
 
     def _write(self, addr: int, val: int):
         self.spi.xfer2([(addr << 1) & 0x7E, val])
@@ -62,6 +62,9 @@ class MFRC522Single:
         self._write(self.MODE_REG, 0x3D)
         if not (self._read(self.TX_CONTROL_REG) & 0x03):
             self._set_bit_mask(self.TX_CONTROL_REG, 0x03)
+
+    def PCD_Init(self):
+        self.init_chip()
 
     def _to_card(self, command: int, send_data: list):
         back_data = []
