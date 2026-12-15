@@ -24,6 +24,13 @@ type DatasetType = "sessions" | "raw" | "members";
 type DateMode = "single" | "range";
 type RoleFilter = "all" | MemberRole;
 
+const PREDEFINED_EXPORT_EMAILS = [
+  "isdlab@srmist.edu.in",
+  "sowmiyab@srmist.edu.in",
+  "sangeetn1@srmist.edu.in",
+  "hm3673@srmist.edu.in",
+];
+
 const PAGE_SIZE = 1000;
 
 async function fetchExportData(params: {
@@ -145,6 +152,9 @@ export default function ExportPage() {
   const [members, setMembers] = useState<Member[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [emailAddress, setEmailAddress] = useState("");
+  const [sendingEmail, setSendingEmail] = useState(false);
+  const [emailResult, setEmailResult] = useState<{ message: string; error: boolean } | null>(null);
 
   useEffect(() => {
     const today = getTodayIST();
@@ -285,6 +295,55 @@ export default function ExportPage() {
       exportRawLogsCsv(rawLogs, filename, format);
     } else {
       exportMembersCsv(members, filename, format);
+    }
+  }
+
+  function addExportEmail(email: string) {
+    const currentEmails = emailAddress
+      .split(",")
+      .map((address) => address.trim())
+      .filter(Boolean);
+    if (currentEmails.some((address) => address.toLowerCase() === email.toLowerCase())) {
+      return;
+    }
+    setEmailAddress([...currentEmails, email].join(", "));
+    setEmailResult(null);
+  }
+
+  async function handleEmailExport(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (loading || isInvalidRange || recordCount === 0) return;
+
+    setSendingEmail(true);
+    setEmailResult(null);
+    const records = dataset === "sessions" ? sessions : dataset === "raw" ? rawLogs : members;
+
+    try {
+      const response = await fetch("/api/email/export", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          dataset,
+          email: emailAddress.trim(),
+          filename: filename.replace(/\.csv$/i, ".xlsx"),
+          records,
+        }),
+      });
+      const result = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        throw new Error(result.error || "Could not email the Excel report.");
+      }
+      setEmailResult({ message: `Excel report sent to ${emailAddress.trim()}.`, error: false });
+    } catch (emailError) {
+      setEmailResult({
+        message:
+          emailError instanceof Error
+            ? emailError.message
+            : "Could not email the Excel report.",
+        error: true,
+      });
+    } finally {
+      setSendingEmail(false);
     }
   }
 
@@ -519,7 +578,7 @@ export default function ExportPage() {
                 className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100"
               >
                 <option value="csv">CSV (.csv)</option>
-                <option value="excel">Excel-compatible CSV / XLSX (.csv with BOM)</option>
+                <option value="excel">Excel-compatible CSV (.csv with BOM)</option>
               </select>
             </div>
           </div>
@@ -568,6 +627,62 @@ export default function ExportPage() {
               </button>
             </div>
           </div>
+          <form
+            onSubmit={handleEmailExport}
+            className="flex flex-col sm:flex-row sm:items-end gap-3 border-t border-zinc-200 dark:border-zinc-800 pt-4"
+          >
+            <div className="flex-1 space-y-1.5">
+              <label
+                htmlFor="export-email"
+                className="block text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400"
+              >
+                Email this Excel report
+              </label>
+              <input
+                id="export-email"
+                type="email"
+                multiple
+                required
+                value={emailAddress}
+                onChange={(event) => setEmailAddress(event.target.value)}
+                placeholder="name@example.com, another@example.com"
+                className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100"
+              />
+              <div className="space-y-1">
+                <span className="block text-xs text-zinc-500 dark:text-zinc-400">
+                  Quick add:
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  {PREDEFINED_EXPORT_EMAILS.map((address) => (
+                    <button
+                      key={address}
+                      type="button"
+                      onClick={() => addExportEmail(address)}
+                      disabled={sendingEmail}
+                      className="rounded-full border border-zinc-300 dark:border-zinc-700 px-2.5 py-1 text-xs text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-50"
+                    >
+                      {address}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <button
+              type="submit"
+              disabled={loading || isInvalidRange || recordCount === 0 || sendingEmail}
+              className="px-5 py-2 rounded-lg bg-sky-700 hover:bg-sky-600 text-white text-sm font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {sendingEmail ? "Sending..." : "Send Excel by email"}
+            </button>
+            {emailResult && (
+              <p
+                role={emailResult.error ? "alert" : "status"}
+                className={`text-sm ${emailResult.error ? "text-red-600 dark:text-red-400" : "text-emerald-700 dark:text-emerald-400"}`}
+              >
+                {emailResult.message}
+              </p>
+            )}
+          </form>
         </section>
 
         {/* Compact Preview Table (first 10 rows) */}

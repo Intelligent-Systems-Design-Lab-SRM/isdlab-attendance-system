@@ -32,6 +32,10 @@ export default function MembersPage() {
   >("idle");
   const [scannedUid, setScannedUid] = useState<string | null>(null);
   const [activeMemberName, setActiveMemberName] = useState("");
+  const [emailNotice, setEmailNotice] = useState<{
+    message: string;
+    error: boolean;
+  } | null>(null);
 
   const loadMembers = useCallback(async () => {
     const data = await fetchMembersList();
@@ -52,15 +56,48 @@ export default function MembersPage() {
     };
   }, []);
 
-  async function triggerPiScan(memberId: string, name: string) {
-    setActiveMemberName(name);
+  async function sendMemberNotification(kind: "pending" | "welcome", member: Member) {
+    if (!member.email) {
+      throw new Error("No email address is saved for this member.");
+    }
+    const response = await fetch("/api/email/member", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ kind, member }),
+    });
+    const result = (await response.json()) as { error?: string };
+    if (!response.ok) {
+      throw new Error(result.error || "Could not send member email.");
+    }
+  }
+
+  async function triggerPiScan(member: Member) {
+    const shouldSendWelcome = !member.rfid_uid;
+    setActiveMemberName(member.full_name);
     setScannedUid(null);
+    setEmailNotice(null);
     setScanStatus("waiting");
+
+    if (!member.rfid_uid) {
+      sendMemberNotification("pending", member)
+        .then(() =>
+          setEmailNotice({ message: "Pending tag-registration email sent.", error: false })
+        )
+        .catch((notificationError: unknown) =>
+          setEmailNotice({
+            message:
+              notificationError instanceof Error
+                ? notificationError.message
+                : "Could not send the pending tag-registration email.",
+            error: true,
+          })
+        );
+    }
 
     const expiresAt = new Date(Date.now() + 60_000).toISOString();
     const { data: session, error } = await supabase
       .from("enrollment_sessions")
-      .insert({ member_id: memberId, status: "waiting", expires_at: expiresAt })
+      .insert({ member_id: member.id, status: "waiting", expires_at: expiresAt })
       .select()
       .single();
 
@@ -70,6 +107,7 @@ export default function MembersPage() {
       return;
     }
 
+    let scanFinished = false;
     const channel = supabase
       .channel(`enroll-${session.id}`)
       .on(
@@ -82,12 +120,30 @@ export default function MembersPage() {
         },
         (payload) => {
           const updated = payload.new as { status: string; scanned_uid: string | null };
-          if (updated.status === "completed") {
+          if (updated.status === "completed" && !scanFinished) {
+            scanFinished = true;
             setScannedUid(updated.scanned_uid);
             setScanStatus("completed");
             loadMembers();
             supabase.removeChannel(channel);
+            if (shouldSendWelcome) {
+              sendMemberNotification("welcome", {
+                ...member,
+                rfid_uid: updated.scanned_uid,
+              })
+                .then(() => setEmailNotice({ message: "Welcome email sent.", error: false }))
+                .catch((notificationError: unknown) =>
+                  setEmailNotice({
+                    message:
+                      notificationError instanceof Error
+                        ? notificationError.message
+                        : "Could not send the welcome email.",
+                    error: true,
+                  })
+                );
+            }
           } else if (updated.status === "duplicate_card") {
+            scanFinished = true;
             setScannedUid(updated.scanned_uid);
             setScanStatus("duplicate_card");
             supabase.removeChannel(channel);
@@ -97,13 +153,10 @@ export default function MembersPage() {
       .subscribe();
 
     setTimeout(() => {
-      setScanStatus((prev) => {
-        if (prev === "waiting") {
-          supabase.removeChannel(channel);
-          return "expired";
-        }
-        return prev;
-      });
+      if (scanFinished) return;
+      scanFinished = true;
+      supabase.removeChannel(channel);
+      setScanStatus("expired");
     }, 60_000);
   }
 
@@ -136,7 +189,7 @@ export default function MembersPage() {
     setEmail("");
     setPhone("");
     loadMembers();
-    await triggerPiScan(member.id, member.full_name);
+    await triggerPiScan(member);
   }
 
   async function updateRole(memberId: string, newRole: MemberRole) {
@@ -213,8 +266,9 @@ export default function MembersPage() {
             <option value="faculty">Role: Faculty</option>
           </select>
           <input
+            required
             type="email"
-            placeholder="Email (optional)"
+            placeholder="Member email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
@@ -234,6 +288,15 @@ export default function MembersPage() {
             </button>
           </div>
         </form>
+
+        {emailNotice && (
+          <p
+            role={emailNotice.error ? "alert" : "status"}
+            className={`text-sm ${emailNotice.error ? "text-red-600 dark:text-red-400" : "text-zinc-600 dark:text-zinc-300"}`}
+          >
+            {emailNotice.message}
+          </p>
+        )}
 
         {/* Live Scan Status Modal */}
         {scanStatus !== "idle" && (
@@ -421,7 +484,7 @@ export default function MembersPage() {
                       <td className="py-3 px-4 text-right space-x-2 whitespace-nowrap">
                         <button
                           type="button"
-                          onClick={() => triggerPiScan(m.id, m.full_name)}
+                          onClick={() => triggerPiScan(m)}
                           className="px-3 py-1 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25 text-xs font-medium transition"
                         >
                           {m.rfid_uid ? "Re-Scan Card" : "Scan Card"}
