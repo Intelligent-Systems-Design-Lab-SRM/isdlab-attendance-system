@@ -3,7 +3,7 @@ import threading
 import config
 
 try:
-    from gpiozero import LED, OutputDevice
+    from gpiozero import Buzzer, LED, OutputDevice
     GPIO_AVAILABLE = True
 except Exception:
     GPIO_AVAILABLE = False
@@ -14,18 +14,20 @@ class HardwareController:
         self.enrollment_active = False
         self.is_online = False
         self._lock = threading.Lock()
+        self._buzzer_lock = threading.Lock()
 
         if GPIO_AVAILABLE:
             self.green = LED(config.PIN_LED_GREEN)
             self.red = LED(config.PIN_LED_RED)
             self.yellow = LED(config.PIN_LED_YELLOW)
+            self.buzzer = Buzzer(config.PIN_BUZZER)
             self.relay = OutputDevice(
                 config.PIN_RELAY,
                 active_high=config.RELAY_ACTIVE_HIGH,
                 initial_value=False,
             )
         else:
-            self.green = self.red = self.yellow = self.relay = None
+            self.green = self.red = self.yellow = self.buzzer = self.relay = None
 
         threading.Thread(target=self._status_led_loop, daemon=True).start()
 
@@ -55,10 +57,26 @@ class HardwareController:
     def set_online_status(self, online: bool):
         self.is_online = online
 
+    def _beep(self, count: int = 1):
+        if not self.buzzer:
+            return
+
+        def _play():
+            with self._buzzer_lock:
+                for index in range(count):
+                    self.buzzer.on()
+                    time.sleep(0.12)
+                    self.buzzer.off()
+                    if index + 1 < count:
+                        time.sleep(0.12)
+
+        threading.Thread(target=_play, daemon=True).start()
+
     def grant_access(self, direction: str):
         def _pulse():
             with self._lock:
                 print(f"[HW] GREEN LED ON + RELAY UNLOCKED ({direction})")
+                self._beep()
                 if self.green and self.relay:
                     self.green.on()
                     self.relay.on()
@@ -72,6 +90,7 @@ class HardwareController:
         def _pulse():
             with self._lock:
                 print("[HW] RED LED ON (Denied)")
+                self._beep(count=2)
                 if self.red:
                     self.red.on()
                 time.sleep(2.0)
@@ -81,6 +100,7 @@ class HardwareController:
 
     def enrollment_success_blink(self):
         self.set_enrollment_mode(False)
+        self._beep(count=3)
         if self.green:
             for _ in range(2):
                 self.green.on()

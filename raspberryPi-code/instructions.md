@@ -26,6 +26,7 @@ Offline-first Python daemon for Raspberry Pi 4 (2GB RAM) controlling two SPI MFR
 | **Red LED** | `GPIO 27` | Pin 13 | Series 220Ω–330Ω resistor to GND |
 | **Yellow LED** | `GPIO 22` | Pin 15 | Series 220Ω–330Ω resistor to GND |
 | **Relay IN** | `GPIO 23` | Pin 16 | Optocoupler 5V relay module |
+| **Active buzzer module IN** | `GPIO 18` | Pin 12 | Module GND to Pi GND; use a driver/transistor for a buzzer that draws more current than a GPIO pin can supply |
 
 ---
 
@@ -83,6 +84,7 @@ Expected console output:
 ```
 - Tap a card on the **Outside Reader** → logs `[IN] ...`, lights Green LED, triggers relay.
 - Tap a card on the **Inside Reader** → logs `[OUT] ...`, lights Green LED, triggers relay.
+- Valid card → one short beep; denied card → two short beeps.
 - Click **Save & Scan Card on Pi** on `attendance.islab.in` → Yellow LED turns solid ON; tap any card on either reader to bind it and turn the Yellow LED OFF.
 - Each SPI reader is automatically reinitialized every five minutes to recover from transient reader lockups.
 
@@ -123,3 +125,6 @@ sudo systemctl enable --now rfid-attendance.service
 | **Red** | Solid 2s | Unknown/revoked card, or duplicate card during enrollment |
 | **Yellow** | Solid ON | Live Enrollment Mode active (waiting for card tap, 60s timeout) |
 | **Yellow** | Slow pulse (1 blink / 4s) | Offline mode — authenticating from local SQLite & queuing logs |
+| **Buzzer** | 1 short beep | Valid member card |
+| **Buzzer** | 2 short beeps | Unknown/revoked card or enrollment error |
+| **Buzzer** | 3 short beeps | Card successfully enrolled |
