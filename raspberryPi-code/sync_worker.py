@@ -1,7 +1,9 @@
 import asyncio
+import subprocess
 import threading
 import time
-from datetime import datetime, timezone
+import uuid
+from datetime import datetime, timedelta, timezone
 from typing import Optional, Dict
 from supabase import create_client, acreate_client
 import config
@@ -74,6 +76,67 @@ class SyncManager:
         threading.Thread(target=self._periodic_sync_loop, daemon=True).start()
         threading.Thread(target=self._realtime_thread_entry, daemon=True).start()
 
+    def _launch_device_update(self, command_id: str):
+        try:
+            normalized_id = str(uuid.UUID(command_id))
+            unit_name = f"rfid-attendance-update@{normalized_id}.service"
+            subprocess.run(
+                ["systemctl", "start", "--no-block", unit_name],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            print(f"[UPDATE] Started device update {normalized_id}.")
+        except Exception as error:
+            print(f"[UPDATE ERROR] Could not start device updater: {error}")
+            try:
+                self.sync_client.table("device_update_commands").update({
+                    "status": "failed",
+                    "finished_at": datetime.now(timezone.utc).isoformat(),
+                    "message": str(error)[:1000],
+                }).eq("id", command_id).eq("status", "requested").execute()
+            except Exception as update_error:
+                print(f"[UPDATE ERROR] Could not record launch failure: {update_error}")
+
+    def _recover_pending_device_updates(self):
+        try:
+            result = (
+                self.sync_client.table("device_update_commands")
+                .select("id,status,started_at")
+                .in_("status", ["requested", "running"])
+                .execute()
+            )
+            stale_before = datetime.now(timezone.utc) - timedelta(minutes=15)
+
+            for command in result.data or []:
+                command_id = command.get("id")
+                if not isinstance(command_id, str):
+                    continue
+
+                if command.get("status") == "running":
+                    started_at = command.get("started_at")
+                    if not started_at:
+                        continue
+                    started = datetime.fromisoformat(started_at.replace("Z", "+00:00"))
+                    if started < stale_before:
+                        self.sync_client.table("device_update_commands").update({
+                            "status": "failed",
+                            "finished_at": datetime.now(timezone.utc).isoformat(),
+                            "message": "Update did not finish; request another update.",
+                        }).eq("id", command_id).eq("status", "running").execute()
+                        print(f"[UPDATE] Marked stale update {command_id} as failed.")
+                        continue
+
+                if command.get("status") == "requested":
+                    threading.Thread(
+                        target=self._launch_device_update,
+                        args=(command_id,),
+                        daemon=True,
+                    ).start()
+        except Exception as error:
+            print(f"[UPDATE ERROR] Could not recover pending update requests: {error}")
+
     def _periodic_sync_loop(self):
         backoff = config.SYNC_INTERVAL_SECONDS
         while True:
@@ -122,6 +185,17 @@ class SyncManager:
                     self._active_session = record
                 self.hw.set_enrollment_mode(True)
 
+        def on_update_request(payload):
+            record = payload.get("data", {}).get("record", {})
+            command_id = record.get("id")
+            if record.get("status") == "requested" and isinstance(command_id, str):
+                print(f"[UPDATE] Request received: {command_id}")
+                threading.Thread(
+                    target=self._launch_device_update,
+                    args=(command_id,),
+                    daemon=True,
+                ).start()
+
         channel = async_client.channel("pi-enrollment-listener")
         channel.on_postgres_changes(
             event="INSERT",
@@ -129,8 +203,18 @@ class SyncManager:
             table="enrollment_sessions",
             callback=on_insert,
         )
+        channel.on_postgres_changes(
+            event="INSERT",
+            schema="public",
+            table="device_update_commands",
+            callback=on_update_request,
+        )
         await channel.subscribe()
-        print("[REALTIME] Listening for Vercel Scan Card triggers.")
+        print("[REALTIME] Listening for enrollment and software update requests.")
+        threading.Thread(
+            target=self._recover_pending_device_updates,
+            daemon=True,
+        ).start()
 
         while True:
             self.get_active_enrollment()

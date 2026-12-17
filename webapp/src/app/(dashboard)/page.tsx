@@ -15,6 +15,7 @@ import {
   exportSessionsCsv,
   sessionStatusLabel,
 } from "@/lib/export";
+import { PiUpdateControl } from "@/components/PiUpdateControl";
 
 const ROLE_BADGE: Record<MemberRole, string> = {
   faculty:
@@ -169,14 +170,15 @@ export default function AttendanceDashboard() {
               attendance.isdlab.in • Dual-Scanner Entry &amp; Exit Tracking
             </p>
           </div>
-          {isToday && viewMode === "sessions" && (
-            <div className="flex items-center">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+            {isToday && viewMode === "sessions" && (
               <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-medium whitespace-nowrap">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                 {insideCount} Inside Lab Now
               </span>
-            </div>
-          )}
+            )}
+            <PiUpdateControl />
+          </div>
         </header>
 
         {/* Controls Bar */}

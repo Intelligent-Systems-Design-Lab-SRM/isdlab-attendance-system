@@ -4,8 +4,9 @@ After=local-fs.target
 
 [Service]
 Type=simple
-WorkingDirectory=/opt/rfid-attendance
-ExecStart=/opt/rfid-attendance/venv/bin/python /opt/rfid-attendance/main.py
+WorkingDirectory=/opt/isdlab-attendance/raspberryPi-code
+StateDirectory=isdlab-attendance
+ExecStart=/opt/isdlab-attendance/venv/bin/python /opt/isdlab-attendance/raspberryPi-code/main.py
 Restart=always
 RestartSec=3
 User=root

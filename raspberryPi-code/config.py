@@ -5,7 +5,7 @@ load_dotenv()
 
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 SUPABASE_SERVICE_KEY = os.environ["SUPABASE_SERVICE_KEY"]
-DB_PATH = os.getenv("DB_PATH", "/opt/rfid-attendance/attendance.db")
+DB_PATH = os.getenv("DB_PATH", "/var/lib/isdlab-attendance/attendance.db")
 MOCK_SCANNER = os.getenv("MOCK_SCANNER", "false").lower() == "true"
 
 # Dual MFRC522 SPI0 Chip Select (device 0 = GPIO 8, device 1 = GPIO 7) & Reset pins

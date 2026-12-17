@@ -1,0 +1,11 @@
+[Unit]
+Description=Update ISLab attendance device (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/isdlab-attendance/raspberryPi-code
+ExecStart=/opt/isdlab-attendance/venv/bin/python /opt/isdlab-attendance/raspberryPi-code/update_device.py %i
+User=root
+TimeoutStartSec=10min
