@@ -77,6 +77,7 @@ class SyncManager:
         threading.Thread(target=self._realtime_thread_entry, daemon=True).start()
 
     def _launch_device_update(self, command_id: str):
+        self.hw.set_update_mode(True)
         try:
             normalized_id = str(uuid.UUID(command_id))
             unit_name = f"rfid-attendance-update@{normalized_id}.service"
@@ -188,13 +189,21 @@ class SyncManager:
         def on_update_request(payload):
             record = payload.get("data", {}).get("record", {})
             command_id = record.get("id")
-            if record.get("status") == "requested" and isinstance(command_id, str):
+            status = record.get("status")
+            if status == "requested" and isinstance(command_id, str):
                 print(f"[UPDATE] Request received: {command_id}")
+                self.hw.set_update_mode(True)
                 threading.Thread(
                     target=self._launch_device_update,
                     args=(command_id,),
                     daemon=True,
                 ).start()
+            elif status == "running":
+                self.hw.set_update_mode(True)
+            elif status == "succeeded":
+                self.hw.update_success_blink()
+            elif status == "failed":
+                self.hw.update_failure_blink()
 
         channel = async_client.channel("pi-enrollment-listener")
         channel.on_postgres_changes(
@@ -205,6 +214,12 @@ class SyncManager:
         )
         channel.on_postgres_changes(
             event="INSERT",
+            schema="public",
+            table="device_update_commands",
+            callback=on_update_request,
+        )
+        channel.on_postgres_changes(
+            event="UPDATE",
             schema="public",
             table="device_update_commands",
             callback=on_update_request,

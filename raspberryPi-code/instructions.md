@@ -183,8 +183,8 @@ Power both MFRC522 modules from **3.3V only**, never 5V. Use an external 12V sup
 | **MOSI** | GPIO 10 | GPIO 10 | Pin 19 (Shared) |
 | **MISO** | GPIO 9 | GPIO 9 | Pin 21 (Shared) |
 | **SCK** | GPIO 11 | GPIO 11 | Pin 23 (Shared) |
-| **SDA (CS)** | **GPIO 8 (`CE0`)** | **GPIO 7 (`CE1`)** | Pin 24 (Outside) / Pin 26 (Inside) |
-| **RST** | **GPIO 25** | **GPIO 24** | Pin 22 (Outside) / Pin 18 (Inside) |
+| **SDA (CS)** | **GPIO 7 (`CE1`)** | **GPIO 8 (`CE0`)** | Pin 26 (Inside port) / Pin 24 (Outside port) |
+| **RST** | **GPIO 24** | **GPIO 25** | Pin 18 (Inside port) / Pin 22 (Outside port) |
 
 ### LEDs, Relay, and Buzzer
 
@@ -208,3 +208,6 @@ Power both MFRC522 modules from **3.3V only**, never 5V. Use an external 12V sup
 | **Buzzer** | 1 short beep | Valid member card |
 | **Buzzer** | 2 short beeps | Unknown/revoked card or enrollment error |
 | **Buzzer** | 3 short beeps | Card successfully enrolled |
+| **Green → Yellow → Red** | Moving chase while on | Raspberry Pi software update in progress |
+| **All LEDs** | 3 green/yellow/red flashes | Software update completed successfully |
+| **Red + Yellow** | 4 alternating flashes | Software update failed |

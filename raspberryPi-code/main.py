@@ -61,7 +61,7 @@ def main():
         "OUT": time.monotonic(),
     }
 
-    print("[READY] Dual MFRC522 Attendance Daemon active (CE0=IN, CE1=OUT).")
+    print("[READY] Dual MFRC522 Attendance Daemon active (CE1=IN, CE0=OUT).")
     while True:
         for direction, reader in (("IN", reader_in), ("OUT", reader_out)):
             if (

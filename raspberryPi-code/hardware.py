@@ -13,6 +13,7 @@ class HardwareController:
     def __init__(self):
         self.enrollment_active = False
         self.is_online = False
+        self.update_active = False
         self._lock = threading.Lock()
         self._buzzer_lock = threading.Lock()
 
@@ -33,7 +34,16 @@ class HardwareController:
 
     def _status_led_loop(self):
         while True:
-            if self.enrollment_active:
+            if self.update_active:
+                # A moving three-light pattern makes software updates visible.
+                for led in (self.green, self.yellow, self.red):
+                    if led:
+                        led.on()
+                    time.sleep(0.18)
+                    if led:
+                        led.off()
+                    time.sleep(0.07)
+            elif self.enrollment_active:
                 self._set_yellow(True)
                 time.sleep(0.2)
             elif not self.is_online:
@@ -56,6 +66,13 @@ class HardwareController:
 
     def set_online_status(self, online: bool):
         self.is_online = online
+
+    def set_update_mode(self, active: bool):
+        self.update_active = active
+        if active:
+            print("[HW] Update mode -> 3-light motion")
+        else:
+            print("[HW] Update mode -> OFF")
 
     def _beep(self, count: int = 1):
         if not self.buzzer:
@@ -107,3 +124,31 @@ class HardwareController:
                 time.sleep(0.2)
                 self.green.off()
                 time.sleep(0.2)
+
+    def update_success_blink(self):
+        self.set_update_mode(False)
+        self._beep(count=2)
+        leds = (self.green, self.yellow, self.red)
+        for _ in range(3):
+            for led in leds:
+                if led:
+                    led.on()
+            time.sleep(0.18)
+            for led in leds:
+                if led:
+                    led.off()
+            time.sleep(0.18)
+
+    def update_failure_blink(self):
+        self.set_update_mode(False)
+        self._beep(count=3)
+        leds = (self.red, self.yellow)
+        for _ in range(4):
+            for led in leds:
+                if led:
+                    led.on()
+            time.sleep(0.15)
+            for led in leds:
+                if led:
+                    led.off()
+            time.sleep(0.15)

@@ -9,11 +9,11 @@ DB_PATH = os.getenv("DB_PATH", "/var/lib/isdlab-attendance/attendance.db")
 MOCK_SCANNER = os.getenv("MOCK_SCANNER", "false").lower() == "true"
 
 # Dual MFRC522 SPI0 Chip Select (device 0 = GPIO 8, device 1 = GPIO 7) & Reset pins
-READER_IN_SPI_DEV = 0     # CE0 (GPIO 8) - Outside Door (CHECK_IN)
-READER_IN_RST_PIN = 25    # GPIO 25
+READER_IN_SPI_DEV = 1     # CE1 (GPIO 7) - Outside scanner currently on inside port (CHECK_IN)
+READER_IN_RST_PIN = 24    # GPIO 24
 
-READER_OUT_SPI_DEV = 1    # CE1 (GPIO 7) - Inside Door (CHECK_OUT)
-READER_OUT_RST_PIN = 24   # GPIO 24
+READER_OUT_SPI_DEV = 0    # CE0 (GPIO 8) - Inside scanner currently on outside port (CHECK_OUT)
+READER_OUT_RST_PIN = 25   # GPIO 25
 
 # LEDs & Relay (BCM)
 PIN_LED_GREEN = 17
