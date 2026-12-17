@@ -205,8 +205,8 @@ Power both MFRC522 modules from **3.3V only**, never 5V. Use an external 12V sup
 | **Red** | Solid 2s | Unknown/revoked card or duplicate enrollment |
 | **Yellow** | Solid ON | Waiting for a card during live enrollment |
 | **Yellow** | Slow pulse | Offline mode; local SQLite authentication and queued logs |
-| **Buzzer** | 1 short beep | Valid member card |
-| **Buzzer** | 2 short beeps | Unknown/revoked card or enrollment error |
+| **Buzzer** | 1 long 0.6-second beep | Valid member card |
+| **Buzzer** | 4 long 0.35-second beeps | Unknown/revoked card or enrollment error |
 | **Buzzer** | 3 short beeps | Card successfully enrolled |
 | **Green → Yellow → Red** | Moving chase while on | Raspberry Pi software update in progress |
 | **All LEDs** | 3 green/yellow/red flashes | Software update completed successfully |

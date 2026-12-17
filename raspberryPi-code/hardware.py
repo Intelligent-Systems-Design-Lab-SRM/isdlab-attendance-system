@@ -74,7 +74,7 @@ class HardwareController:
         else:
             print("[HW] Update mode -> OFF")
 
-    def _beep(self, count: int = 1):
+    def _beep(self, count: int = 1, duration: float = 0.12, gap: float = 0.12):
         if not self.buzzer:
             return
 
@@ -82,10 +82,10 @@ class HardwareController:
             with self._buzzer_lock:
                 for index in range(count):
                     self.buzzer.on()
-                    time.sleep(0.12)
+                    time.sleep(duration)
                     self.buzzer.off()
                     if index + 1 < count:
-                        time.sleep(0.12)
+                        time.sleep(gap)
 
         threading.Thread(target=_play, daemon=True).start()
 
@@ -93,7 +93,7 @@ class HardwareController:
         def _pulse():
             with self._lock:
                 print(f"[HW] GREEN LED ON + RELAY UNLOCKED ({direction})")
-                self._beep()
+                self._beep(count=1, duration=0.60, gap=0.20)
                 if self.green and self.relay:
                     self.green.on()
                     self.relay.on()
@@ -107,7 +107,7 @@ class HardwareController:
         def _pulse():
             with self._lock:
                 print("[HW] RED LED ON (Denied)")
-                self._beep(count=2)
+                self._beep(count=4, duration=0.35, gap=0.18)
                 if self.red:
                     self.red.on()
                 time.sleep(2.0)
