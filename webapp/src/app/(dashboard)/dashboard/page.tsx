@@ -15,7 +15,6 @@ import {
   exportSessionsCsv,
   sessionStatusLabel,
 } from "@/lib/export";
-import { PiUpdateControl } from "@/components/PiUpdateControl";
 import { DeviceLiveStatus } from "@/components/DeviceLiveStatus";
 
 const ROLE_BADGE: Record<MemberRole, string> = {
@@ -179,7 +178,6 @@ export default function AttendanceDashboard() {
               </span>
             )}
             <DeviceLiveStatus compact />
-            <PiUpdateControl />
           </div>
         </header>
 
