@@ -21,7 +21,7 @@ def init_db():
                 member_id TEXT PRIMARY KEY,
                 reg_no TEXT NOT NULL,
                 full_name TEXT NOT NULL,
-                role TEXT NOT NULL DEFAULT 'member',
+                role TEXT NOT NULL DEFAULT 'student',
                 rfid_uid TEXT UNIQUE,
                 is_active INTEGER NOT NULL DEFAULT 1
             );
@@ -36,6 +36,7 @@ def init_db():
                 synced INTEGER NOT NULL DEFAULT 0
             );
         """)
+        conn.execute("UPDATE cached_users SET role = 'student' WHERE role = 'member'")
 
 
 def replace_cached_users(users: List[Dict]):
@@ -51,7 +52,7 @@ def replace_cached_users(users: List[Dict]):
                     u["id"],
                     u["reg_no"],
                     u["full_name"],
-                    u.get("role", "member"),
+                    "student" if u.get("role") == "member" else u.get("role", "student"),
                     u["rfid_uid"].upper() if u.get("rfid_uid") else None,
                     1 if u.get("is_active", True) else 0,
                 )

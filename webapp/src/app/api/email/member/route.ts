@@ -10,13 +10,13 @@ const ISD_LAB_LOGO_URL =
   "https://res.cloudinary.com/dm3azwr4x/image/upload/fl_preserve_transparency/v1776830097/isd_lab_logo_bg_removed_xwnjxn_vhxqye.jpg?_s=public-apps";
 
 const ROLE_LABELS: Record<MemberRole, string> = {
-  member: "Member",
+  student: "Student",
   admin: "Admin",
   faculty: "Faculty",
 };
 
 function isMemberRole(value: unknown): value is MemberRole {
-  return value === "member" || value === "admin" || value === "faculty";
+  return value === "student" || value === "admin" || value === "faculty";
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

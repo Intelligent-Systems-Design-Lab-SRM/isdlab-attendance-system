@@ -33,7 +33,7 @@ function InfoIcon({ className = "w-4 h-4" }: { className?: string }) {
 
 function getSafeRedirectTarget(from: string | null): string {
   if (!from || !from.startsWith("/") || from.startsWith("//") || from.startsWith("/\\")) {
-    return "/";
+    return "/dashboard";
   }
   return from;
 }

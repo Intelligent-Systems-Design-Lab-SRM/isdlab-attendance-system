@@ -558,7 +558,7 @@ export default function ExportPage() {
                 className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100"
               >
                 <option value="all">All Roles</option>
-                <option value="member">Member</option>
+                <option value="student">Student</option>
                 <option value="admin">Admin</option>
                 <option value="faculty">Faculty</option>
               </select>

@@ -2,7 +2,7 @@
 
 The Raspberry Pi clones the complete GitHub repository to `/opt/isdlab-attendance`. The repository contains both `webapp/` and `raspberryPi-code/`; **only the Python attendance daemon in `raspberryPi-code/` runs on the Pi**. The web application remains deployed separately.
 
-The web dashboard's **Update Raspberry Pi** button sends an authenticated update request through Supabase Realtime. The Pi fetches and fast-forwards the `main` branch, updates Python dependencies, installs the current systemd unit files, and restarts the attendance daemon. The update status appears beside the button.
+The web dashboard exposes live device status and sends authenticated update/time-sync requests through Supabase Realtime. The Pi fetches and fast-forwards the `main` branch, updates Python dependencies, installs the current systemd unit files, and restarts the attendance daemon. Its heartbeat reports clock time, software version, commit ID, and commit message.
 
 ## 1. Stop the Previous Python Autostart
 
@@ -86,34 +86,13 @@ sudo chown root:root /opt/isdlab-attendance/raspberryPi-code/.env
 sudo chmod 600 /opt/isdlab-attendance/raspberryPi-code/.env
 ```
 
-Set `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, and `RELAY_ACTIVE_HIGH` in `.env`. The service-role key is secret; never commit or share it. The SQLite database is stored at `/var/lib/isdlab-attendance/attendance.db` by default.
+Set `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, and `RELAY_ACTIVE_HIGH` in `.env`. `DEVICE_SOFTWARE_VERSION` is optional and defaults to `unversioned`. The service-role key is secret; never commit or share it. The SQLite database is stored at `/var/lib/isdlab-attendance/attendance.db` by default.
 
-## 4. Configure Supabase Update Requests
+## 4. Configure Supabase Tables
 
-In the Supabase SQL Editor, create the private update-command table and enable its Realtime feed:
+Run `supabase/migrations/20261218000000_student_profiles_and_device_status.sql` in the Supabase SQL Editor. It migrates existing `member` roles to `student`, adds student section/department columns, creates the private device status/command tables, and enables the update command's Realtime feed. Do not add anonymous or public policies to either device table. The authenticated web server and the Pi use the service-role key; the browser never receives that key.
 
-```sql
-create table if not exists public.device_update_commands (
-  id uuid primary key default gen_random_uuid(),
-  status text not null default 'requested'
-    check (status in ('requested', 'running', 'succeeded', 'failed')),
-  requested_at timestamptz not null default now(),
-  started_at timestamptz,
-  finished_at timestamptz,
-  message text
-);
-
-create unique index if not exists one_active_device_update
-  on public.device_update_commands ((true))
-  where status in ('requested', 'running');
-
-alter table public.device_update_commands enable row level security;
-
-alter publication supabase_realtime
-  add table public.device_update_commands;
-```
-
-Do not add an anonymous or public policy for this table. The authenticated web server and the Pi use the Supabase service-role key; the browser never receives that key. If the table is already in the `supabase_realtime` publication, skip the final `alter publication` statement.
+The device status API reads from the private table on the server and only publishes liveness, clock, and source-version metadata.
 
 Add these server-side environment variables to the web application deployment (for example, Vercel project settings), then redeploy:
 

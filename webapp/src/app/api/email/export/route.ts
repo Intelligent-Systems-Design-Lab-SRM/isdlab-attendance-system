@@ -4,6 +4,7 @@ import { sendBrevoEmail } from "@/lib/brevo";
 import {
   formatDuration,
   formatISTDateTime,
+  getStudentYear,
 } from "@/lib/date";
 import { sessionStatusLabel } from "@/lib/export";
 import { Member, PairedSession, RawTapLog } from "@/lib/types";
@@ -207,7 +208,7 @@ function safeCell(value: SpreadsheetCell): SpreadsheetCell {
 }
 
 function isMemberRole(value: unknown): value is Member["role"] {
-  return value === "member" || value === "admin" || value === "faculty";
+  return value === "student" || value === "admin" || value === "faculty";
 }
 
 function getSessionRows(sessions: PairedSession[]): {
@@ -283,9 +284,12 @@ function getMemberRows(members: Member[]): {
       "Member ID",
       "Full Name",
       "Reg / ID No",
-      "Role",
+      "Member Type",
       "Email",
       "Phone",
+      "Section",
+      "Department",
+      "Year of Study",
       "RFID UID",
       "Access Status",
       "Registered At (IST)",
@@ -298,6 +302,9 @@ function getMemberRows(members: Member[]): {
         member.role,
         member.email ?? "",
         member.phone ?? "",
+        member.section ?? "",
+        member.department ?? "",
+        member.role === "student" ? getStudentYear(member.reg_no) ?? "" : "",
         member.rfid_uid ?? "Unassigned",
         member.is_active ? "Active" : "Revoked",
         formatISTDateTime(member.created_at),

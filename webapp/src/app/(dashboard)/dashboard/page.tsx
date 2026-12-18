@@ -16,13 +16,14 @@ import {
   sessionStatusLabel,
 } from "@/lib/export";
 import { PiUpdateControl } from "@/components/PiUpdateControl";
+import { DeviceLiveStatus } from "@/components/DeviceLiveStatus";
 
 const ROLE_BADGE: Record<MemberRole, string> = {
   faculty:
     "bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30",
   admin:
     "bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30",
-  member:
+  student:
     "bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30",
 };
 
@@ -167,7 +168,7 @@ export default function AttendanceDashboard() {
               Attendance Dashboard
             </h1>
             <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              attendance.isdlab.in • Dual-Scanner Entry &amp; Exit Tracking
+              attendance.isdlabsrm.in • Dual-Scanner Entry &amp; Exit Tracking
             </p>
           </div>
           <div className="flex flex-col sm:flex-row sm:items-center gap-3">
@@ -177,6 +178,7 @@ export default function AttendanceDashboard() {
                 {insideCount} Inside Lab Now
               </span>
             )}
+            <DeviceLiveStatus compact />
             <PiUpdateControl />
           </div>
         </header>

@@ -79,7 +79,11 @@ export function PiUpdateControl() {
     setRequesting(true);
     setError("");
     try {
-      const response = await fetch("/api/device-update", { method: "POST" });
+      const response = await fetch("/api/device-update", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ command_type: "update_software" }),
+      });
       const result = (await response.json()) as UpdateResponse;
       if (result.command) setCommand(result.command);
       if (!response.ok && response.status !== 409) {
@@ -97,7 +101,10 @@ export function PiUpdateControl() {
     }
   }
 
-  const isActive = command !== null && ACTIVE_STATUSES.has(command.status);
+  const isActive =
+    command !== null &&
+    command.command_type === "update_software" &&
+    ACTIVE_STATUSES.has(command.status);
   const statusText = loading
     ? "Checking Pi status..."
     : isActive
@@ -109,6 +116,7 @@ export function PiUpdateControl() {
         : command?.status === "failed"
           ? command.message || "The last update failed"
           : "Update the Pi from GitHub";
+  const updateFailed = command?.status === "failed";
 
   return (
     <div className="flex flex-col items-start gap-1.5 sm:items-end">
@@ -123,7 +131,12 @@ export function PiUpdateControl() {
         ) : null}
         {requesting ? "Requesting..." : isActive ? "Pi update in progress" : "Update Raspberry Pi"}
       </button>
-      <p className="max-w-xs text-xs text-zinc-600 dark:text-zinc-400" aria-live="polite">
+      <p
+        className={`max-w-xs break-words text-xs ${
+          updateFailed ? "text-red-600 dark:text-red-400" : "text-zinc-600 dark:text-zinc-400"
+        }`}
+        aria-live="polite"
+      >
         {statusText}
       </p>
       {error && (

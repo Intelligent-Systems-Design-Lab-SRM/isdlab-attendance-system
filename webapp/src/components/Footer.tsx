@@ -20,7 +20,7 @@ export function Footer() {
           </span>
         </div>
         <span className="text-[11px] text-zinc-500 dark:text-zinc-500">
-          attendance.isdlab.in
+          attendance.isdlabsrm.in
         </span>
       </div>
     </footer>

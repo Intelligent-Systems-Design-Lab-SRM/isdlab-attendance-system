@@ -7,9 +7,13 @@ export async function proxy(request: NextRequest) {
   const adminPassword = process.env.ADMIN_PASSWORD;
   const isAuthenticated = await verifySessionToken(token, adminPassword);
 
+  if (pathname === "/") {
+    return NextResponse.next();
+  }
+
   if (pathname === "/login") {
     if (isAuthenticated) {
-      return NextResponse.redirect(new URL("/", request.url));
+      return NextResponse.redirect(new URL("/dashboard", request.url));
     }
     return NextResponse.next();
   }
@@ -31,6 +35,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!api/auth/login|api/auth/logout|_next/static|_next/image|favicon\\.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    "/((?!api/auth/login|api/auth/logout|api/device-status|_next/static|_next/image|favicon\\.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };

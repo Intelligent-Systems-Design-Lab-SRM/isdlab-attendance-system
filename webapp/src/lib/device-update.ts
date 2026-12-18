@@ -2,6 +2,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 export type DeviceUpdateCommand = {
   id: string;
+  command_type: "update_software" | "sync_time";
   status: "requested" | "running" | "succeeded" | "failed";
   requested_at: string;
   started_at: string | null;

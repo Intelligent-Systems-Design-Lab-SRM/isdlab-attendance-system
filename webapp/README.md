@@ -20,6 +20,14 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 Set `BREVO_API_KEY` and `BREVO_SENDER_EMAIL` in `.env.local` to enable member notifications and emailed Excel exports. The sender address must be verified in Brevo. `BREVO_SENDER_NAME` is optional and defaults to `Attendance | ISD Lab SRMIST`.
 
+## Application routes and data migration
+
+- `/` is the public project landing page.
+- `/dashboard` is the protected attendance dashboard.
+- `/members`, `/devices`, and `/export` are protected admin pages.
+
+Before deploying the new member and device features, run `../supabase/migrations/20261218000000_student_profiles_and_device_status.sql` in the Supabase SQL Editor. Student year is derived from the two-digit admission year in the registration number, with each academic year beginning in June.
+
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.

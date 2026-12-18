@@ -4,7 +4,7 @@ import { ThemeProvider } from "@/components/ThemeProvider";
 import { Footer } from "@/components/Footer";
 
 export const metadata: Metadata = {
-  title: "ISD Lab Attendance | attendance.isdlab.in",
+  title: "ISD Lab Attendance | attendance.isdlabsrm.in",
   description: "RFID Lab Access & Check-In / Check-Out Portal",
 };
 

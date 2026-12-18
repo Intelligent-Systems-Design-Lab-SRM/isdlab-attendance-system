@@ -1,4 +1,5 @@
 import asyncio
+import os
 import subprocess
 import threading
 import time
@@ -65,7 +66,7 @@ class SyncManager:
         if member_res.data:
             m = member_res.data[0]
             local_db.upsert_single_cached_user(
-                m["id"], m["reg_no"], m["full_name"], m.get("role", "member"), uid
+                m["id"], m["reg_no"], m["full_name"], m.get("role", "student"), uid
             )
 
         self.clear_enrollment()
@@ -100,11 +101,116 @@ class SyncManager:
             except Exception as update_error:
                 print(f"[UPDATE ERROR] Could not record launch failure: {update_error}")
 
+    def _launch_time_sync(self, command_id: str):
+        claimed = (
+            self.sync_client.table("device_update_commands")
+            .update({
+                "status": "running",
+                "started_at": datetime.now(timezone.utc).isoformat(),
+                "message": "Synchronizing device clock.",
+            })
+            .eq("id", command_id)
+            .eq("status", "requested")
+            .execute()
+        )
+        if not claimed.data:
+            return
+
+        try:
+            subprocess.run(
+                ["timedatectl", "set-ntp", "true"],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            subprocess.run(
+                ["systemctl", "restart", "systemd-timesyncd.service"],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            result = subprocess.run(
+                ["timedatectl", "show", "-p", "NTPSynchronized", "--value"],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            synchronized = result.stdout.strip().lower() == "yes"
+            message = (
+                "Clock synchronization requested; NTP reports the clock synchronized."
+                if synchronized
+                else "Clock synchronization requested; waiting for NTP to synchronize."
+            )
+            self.sync_client.table("device_update_commands").update({
+                "status": "succeeded",
+                "finished_at": datetime.now(timezone.utc).isoformat(),
+                "message": message,
+            }).eq("id", command_id).eq("status", "running").execute()
+        except Exception as error:
+            self.sync_client.table("device_update_commands").update({
+                "status": "failed",
+                "finished_at": datetime.now(timezone.utc).isoformat(),
+                "message": str(error)[:1000],
+            }).eq("id", command_id).eq("status", "running").execute()
+            print(f"[TIME SYNC ERROR] Could not synchronize device clock: {error}")
+
+    def _dispatch_device_command(self, command):
+        command_id = command.get("id")
+        command_type = command.get("command_type", "update_software")
+        if not isinstance(command_id, str):
+            return
+        if command_type == "sync_time":
+            threading.Thread(
+                target=self._launch_time_sync,
+                args=(command_id,),
+                daemon=True,
+            ).start()
+        elif command_type == "update_software":
+            threading.Thread(
+                target=self._launch_device_update,
+                args=(command_id,),
+                daemon=True,
+            ).start()
+        else:
+            print(f"[DEVICE COMMAND ERROR] Unsupported command type: {command_type}")
+
+    def _publish_device_status(self):
+        now = datetime.now(timezone.utc)
+        try:
+            commit_hash = subprocess.check_output(
+                ["git", "-C", "/opt/isdlab-attendance", "rev-parse", "--short", "HEAD"],
+                text=True,
+                timeout=5,
+            ).strip()
+            commit_message = subprocess.check_output(
+                ["git", "-C", "/opt/isdlab-attendance", "log", "-1", "--pretty=%s"],
+                text=True,
+                timeout=5,
+            ).strip()
+        except (OSError, subprocess.SubprocessError) as error:
+            print(f"[DEVICE STATUS] Could not read current Git version: {error}")
+            commit_hash = None
+            commit_message = None
+
+        try:
+            self.sync_client.table("device_status").upsert({
+                "id": "attendance-pi",
+                "device_clock_at": now.isoformat(),
+                "software_version": os.getenv("DEVICE_SOFTWARE_VERSION", "unversioned"),
+                "commit_hash": commit_hash,
+                "commit_message": commit_message,
+            }).execute()
+        except Exception as error:
+            print(f"[DEVICE STATUS] Could not publish device heartbeat: {error}")
+
     def _recover_pending_device_updates(self):
         try:
             result = (
                 self.sync_client.table("device_update_commands")
-                .select("id,status,started_at")
+                .select("id,status,started_at,command_type")
                 .in_("status", ["requested", "running"])
                 .execute()
             )
@@ -130,11 +236,7 @@ class SyncManager:
                         continue
 
                 if command.get("status") == "requested":
-                    threading.Thread(
-                        target=self._launch_device_update,
-                        args=(command_id,),
-                        daemon=True,
-                    ).start()
+                    self._dispatch_device_command(command)
         except Exception as error:
             print(f"[UPDATE ERROR] Could not recover pending update requests: {error}")
 
@@ -158,6 +260,7 @@ class SyncManager:
                 if res.data is not None:
                     local_db.replace_cached_users(res.data)
 
+                self._publish_device_status()
                 self.hw.set_online_status(True)
                 backoff = config.SYNC_INTERVAL_SECONDS
             except Exception as e:
@@ -192,17 +295,14 @@ class SyncManager:
             status = record.get("status")
             if status == "requested" and isinstance(command_id, str):
                 print(f"[UPDATE] Request received: {command_id}")
+                if record.get("command_type", "update_software") == "update_software":
+                    self.hw.set_update_mode(True)
+                self._dispatch_device_command(record)
+            elif status == "running" and record.get("command_type", "update_software") == "update_software":
                 self.hw.set_update_mode(True)
-                threading.Thread(
-                    target=self._launch_device_update,
-                    args=(command_id,),
-                    daemon=True,
-                ).start()
-            elif status == "running":
-                self.hw.set_update_mode(True)
-            elif status == "succeeded":
+            elif status == "succeeded" and record.get("command_type", "update_software") == "update_software":
                 self.hw.update_success_blink()
-            elif status == "failed":
+            elif status == "failed" and record.get("command_type", "update_software") == "update_software":
                 self.hw.update_failure_blink()
 
         channel = async_client.channel("pi-enrollment-listener")

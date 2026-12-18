@@ -1,6 +1,7 @@
 import subprocess
 import sys
 import uuid
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -15,7 +16,22 @@ COMMAND_TABLE = "device_update_commands"
 
 
 def run(command):
-    subprocess.run(command, cwd=REPOSITORY_DIR, check=True, timeout=600)
+    result = subprocess.run(
+        command,
+        cwd=REPOSITORY_DIR,
+        check=False,
+        timeout=600,
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode:
+        detail = (result.stderr or result.stdout).strip()
+        detail = re.sub(r"(https?://)[^/@\s]+@", r"\1[REDACTED]@", detail)
+        command_name = Path(command[0]).name
+        message = f"{command_name} failed with exit status {result.returncode}"
+        if detail:
+            message += f": {detail[:800]}"
+        raise RuntimeError(message)
 
 
 def update_command(client, command_id, values):

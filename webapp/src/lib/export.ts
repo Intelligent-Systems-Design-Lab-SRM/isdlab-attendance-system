@@ -1,4 +1,4 @@
-import { formatDuration, formatISTDateTime } from "@/lib/date";
+import { formatDuration, formatISTDateTime, getStudentYear } from "@/lib/date";
 import { Member, PairedSession, RawTapLog } from "@/lib/types";
 
 export type ExportFormat = "csv" | "excel";
@@ -122,9 +122,12 @@ export function exportMembersCsv(
     "Member ID",
     "Full Name",
     "Reg / ID No",
-    "Role",
+    "Member Type",
     "Email",
     "Phone",
+    "Section",
+    "Department",
+    "Year of Study",
     "RFID UID",
     "Access Status",
     "Registered At (IST)",
@@ -136,6 +139,9 @@ export function exportMembersCsv(
     m.role,
     m.email ?? "",
     m.phone ?? "",
+    m.section ?? "",
+    m.department ?? "",
+    m.role === "student" ? getStudentYear(m.reg_no) ?? "" : "",
     m.rfid_uid ?? "Unassigned",
     m.is_active ? "Active" : "Revoked",
     formatISTDateTime(m.created_at),

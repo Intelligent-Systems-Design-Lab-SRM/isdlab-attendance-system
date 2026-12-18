@@ -2,6 +2,18 @@ export function getTodayIST(): string {
   return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 }
 
+export function getStudentYear(regNo: string, date = getTodayIST()): number | null {
+  const admissionYearMatch = regNo.trim().match(/^[A-Za-z]{2}(\d{2})/);
+  if (!admissionYearMatch) return null;
+
+  const admissionYear = 2000 + Number(admissionYearMatch[1]);
+  const [calendarYear, month] = date.split("-").map(Number);
+  if (!calendarYear || !month || month < 1 || month > 12) return null;
+  const academicYearStart = month >= 6 ? calendarYear : calendarYear - 1;
+  const year = academicYearStart - admissionYear + 1;
+  return year > 0 ? year : null;
+}
+
 /**
  * Shifts a YYYY-MM-DD date string by deltaDays (safe calendar arithmetic).
  */

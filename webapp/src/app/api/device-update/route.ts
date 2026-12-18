@@ -9,7 +9,9 @@ import {
 } from "@/lib/device-update";
 
 const COMMAND_FIELDS =
-  "id,status,requested_at,started_at,finished_at,message";
+  "id,command_type,status,requested_at,started_at,finished_at,message";
+
+type DeviceCommandType = DeviceUpdateCommand["command_type"];
 
 async function isAuthorized(request: NextRequest): Promise<boolean> {
   const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
@@ -41,9 +43,15 @@ export async function GET(request: NextRequest) {
   }
 
   try {
+    const commandType = request.nextUrl.searchParams.get("command_type") ?? "update_software";
+    if (commandType !== "update_software" && commandType !== "sync_time") {
+      return NextResponse.json({ error: "Unsupported device command." }, { status: 400 });
+    }
+
     const { data, error } = await getDeviceUpdateClient()
       .from("device_update_commands")
       .select(COMMAND_FIELDS)
+      .eq("command_type", commandType)
       .order("requested_at", { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -72,6 +80,22 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    let commandType: DeviceCommandType = "update_software";
+    try {
+      const body = (await request.json()) as { command_type?: unknown };
+      if (body.command_type !== undefined) {
+        if (body.command_type !== "update_software" && body.command_type !== "sync_time") {
+          return NextResponse.json({ error: "Unsupported device command." }, { status: 400 });
+        }
+        commandType = body.command_type;
+      }
+    } catch (error) {
+      if (error instanceof SyntaxError) {
+        return NextResponse.json({ error: "Invalid request payload." }, { status: 400 });
+      }
+      throw error;
+    }
+
     const client = getDeviceUpdateClient();
     const { data: activeCommand, error: activeError } = await client
       .from("device_update_commands")
@@ -98,7 +122,7 @@ export async function POST(request: NextRequest) {
 
     const { data, error } = await client
       .from("device_update_commands")
-      .insert({ status: "requested" })
+      .insert({ command_type: commandType, status: "requested" })
       .select(COMMAND_FIELDS)
       .single();
 
