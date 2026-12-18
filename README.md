@@ -1,7 +1,7 @@
 # ISD Lab Attendance System
 
 <p align="center">
-  <img src="docs/assets/isd-lab-logo.png" alt="ISD Lab Logo" width="120" />
+  <img src="/webapp/public/isd_logo.png" alt="ISD Lab Logo" width="120" />
 </p>
 
 <h3 align="center">Smart Attendance. Secure Access. Seamless Management.</h3>
