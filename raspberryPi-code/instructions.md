@@ -90,7 +90,7 @@ Set `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, and `RELAY_ACTIVE_HIGH` in `.env`. `
 
 ## 4. Configure Supabase Tables
 
-Run `supabase/migrations/20261218000000_student_profiles_and_device_status.sql` in the Supabase SQL Editor. It migrates existing `member` roles to `student`, adds student section/department columns, creates the private device status/command tables, and enables the update command's Realtime feed. Do not add anonymous or public policies to either device table. The authenticated web server and the Pi use the service-role key; the browser never receives that key.
+Run `supabase/migrations/20261218000000_student_profiles_and_device_status.sql` and `supabase/migrations/20261219000000_require_member_department.sql` in the Supabase SQL Editor. They migrate existing `member` roles to `student`, add student section/department columns, require a department for every member, create the private device status/command tables, and enable the update command's Realtime feed. The department migration backfills missing values as `Unassigned`; replace those with the correct departments in **Manage Members**. Do not add anonymous or public policies to either device table. The authenticated web server and the Pi use the service-role key; the browser never receives that key.
 
 The device status API reads from the private table on the server and only publishes liveness, clock, and source-version metadata.
 

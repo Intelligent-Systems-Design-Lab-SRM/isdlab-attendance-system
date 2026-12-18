@@ -6,7 +6,7 @@ import { Member, MemberRole } from "@/lib/types";
 import { getStudentYear, getTodayIST } from "@/lib/date";
 import { exportMembersCsv } from "@/lib/export";
 
-const STUDENT_DEPARTMENTS = [
+const DEPARTMENTS = [
   {
     group: "Computing & IT",
     departments: [
@@ -297,8 +297,12 @@ export default function MembersPage() {
       alert("Phone number is required.");
       return;
     }
-    if (role === "student" && (!department || !section.trim())) {
-      alert("Section and department are required for students.");
+    if (!department) {
+      alert("Department is required for every member.");
+      return;
+    }
+    if (role === "student" && !section.trim()) {
+      alert("Section is required for students.");
       return;
     }
 
@@ -312,7 +316,7 @@ export default function MembersPage() {
           email: email.trim(),
           phone: normalizedPhone,
           section: role === "student" ? section.trim() : null,
-          department: role === "student" ? department : null,
+          department,
           is_active: true,
         },
         { onConflict: "reg_no" }
@@ -355,8 +359,12 @@ export default function MembersPage() {
   async function saveMemberEdit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!editingMember || !editDraft) return;
-    if (editDraft.role === "student" && (!editDraft.department || !editDraft.section.trim())) {
-      setEditError("Students must have a section and department.");
+    if (!editDraft.department.trim()) {
+      setEditError("Department is required for every member.");
+      return;
+    }
+    if (editDraft.role === "student" && !editDraft.section.trim()) {
+      setEditError("Section is required for students.");
       return;
     }
     if (!/^[^\s@]+@srmist\.edu\.in$/i.test(editDraft.email.trim())) {
@@ -375,7 +383,7 @@ export default function MembersPage() {
         email: editDraft.email.trim(),
         phone: removeIndiaCountryCode(editDraft.phone).trim(),
         section: editDraft.role === "student" ? editDraft.section.trim() : null,
-        department: editDraft.role === "student" ? editDraft.department : null,
+        department: editDraft.department.trim(),
         rfid_uid: editDraft.rfid_uid.trim() ? editDraft.rfid_uid.trim().toUpperCase() : null,
         is_active: editDraft.is_active,
       })
@@ -493,25 +501,25 @@ export default function MembersPage() {
                 onChange={(e) => setSection(e.target.value)}
                 className={FIELD_CLASS}
               />
-              <select
-                required
-                aria-label="Department"
-                value={department}
-                onChange={(e) => setDepartment(e.target.value)}
-                className={FIELD_CLASS}
-              >
-                <option value="">Select department</option>
-                {STUDENT_DEPARTMENTS.map(({ group, departments }) => (
-                  <optgroup key={group} label={group}>
-                    {departments.map((name) => <option key={name} value={name}>{name}</option>)}
-                  </optgroup>
-                ))}
-              </select>
               <div className="flex items-center rounded-lg border border-zinc-200 px-3 py-2 text-sm text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
                 Year of study: {regNo ? formatStudentYear(regNo) : "Enter a registration number"}
               </div>
             </>
           )}
+          <select
+            required
+            aria-label="Department"
+            value={department}
+            onChange={(e) => setDepartment(e.target.value)}
+            className={FIELD_CLASS}
+          >
+            <option value="">Select department</option>
+            {DEPARTMENTS.map(({ group, departments }) => (
+              <optgroup key={group} label={group}>
+                {departments.map((name) => <option key={name} value={name}>{name}</option>)}
+              </optgroup>
+            ))}
+          </select>
           <div className="flex justify-end items-center sm:col-span-2 lg:col-span-1">
             <button
               type="submit"
@@ -573,22 +581,22 @@ export default function MembersPage() {
                   RFID UID
                   <input value={editDraft.rfid_uid} onChange={(e) => changeEdit("rfid_uid", e.target.value)} className={FIELD_CLASS} />
                 </label>
+                <label className="space-y-1 text-xs text-zinc-600 dark:text-zinc-400">
+                  Department
+                  <select required value={editDraft.department} onChange={(e) => changeEdit("department", e.target.value)} className={FIELD_CLASS}>
+                    <option value="">Select department</option>
+                    {DEPARTMENTS.map(({ group, departments }) => (
+                      <optgroup key={group} label={group}>
+                        {departments.map((name) => <option key={name} value={name}>{name}</option>)}
+                      </optgroup>
+                    ))}
+                  </select>
+                </label>
                 {editDraft.role === "student" && (
                   <>
                     <label className="space-y-1 text-xs text-zinc-600 dark:text-zinc-400">
                       Section
                       <input required value={editDraft.section} onChange={(e) => changeEdit("section", e.target.value)} className={FIELD_CLASS} />
-                    </label>
-                    <label className="space-y-1 text-xs text-zinc-600 dark:text-zinc-400">
-                      Department
-                      <select required value={editDraft.department} onChange={(e) => changeEdit("department", e.target.value)} className={FIELD_CLASS}>
-                        <option value="">Select department</option>
-                        {STUDENT_DEPARTMENTS.map(({ group, departments }) => (
-                          <optgroup key={group} label={group}>
-                            {departments.map((name) => <option key={name} value={name}>{name}</option>)}
-                          </optgroup>
-                        ))}
-                      </select>
                     </label>
                     <p className="self-end pb-2 text-sm text-zinc-600 dark:text-zinc-400">
                       Year of study: {formatStudentYear(editDraft.reg_no)}

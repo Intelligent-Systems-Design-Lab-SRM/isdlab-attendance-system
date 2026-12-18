@@ -7,7 +7,7 @@ RFID-based lab access and attendance tracking for the Intelligent Systems Design
 - **Public home page (`/`)** — a simple project introduction and live Raspberry Pi status, available without signing in.
 - **Protected attendance dashboard (`/dashboard`)** — review check-in/check-out sessions or raw scanner events by date, search the results, see how many people are currently inside, and export reports.
 - **Member management (`/members`)** — create members, enroll or replace RFID cards, enable/revoke access, search and export the member directory, and edit saved member details.
-- **Student profiles** — capture registration number, SRMIST email, phone, section, and department. Department choices are grouped into Computing & IT (Computing Technologies, Computational Intelligence, Networking & Communications, Data Science & Business Systems); Mechanical & Core Engineering (Mechanical, Automobile, Aerospace, Mechatronics, Civil); Electrical & Electronics (Electrical & Electronics, Electronics & Communication, Electronics & Instrumentation); Bio & Chemical Sciences (Biotechnology, Biomedical, Genetic Engineering, Food & Chemical); and Architecture & Foundational Sciences (Architecture & Interior Design, Physics & Nanotechnology, Chemistry, Mathematics, English, Language, Culture & Society). Student year is derived from the first two letters and next two digits of the registration number (for example `RA2311003012002` means admission year 2023). The academic year starts in June: that example is year 3 in February 2026 and year 4 from June 2026.
+- **Student profiles** — capture registration number, SRMIST email, phone, section, and department. Every student, faculty member, and admin must have a department. Department choices are grouped into Computing & IT (Computing Technologies, Computational Intelligence, Networking & Communications, Data Science & Business Systems); Mechanical & Core Engineering (Mechanical, Automobile, Aerospace, Mechatronics, Civil); Electrical & Electronics (Electrical & Electronics, Electronics & Communication, Electronics & Instrumentation); Bio & Chemical Sciences (Biotechnology, Biomedical, Genetic Engineering, Food & Chemical); and Architecture & Foundational Sciences (Architecture & Interior Design, Physics & Nanotechnology, Chemistry, Mathematics, English, Language, Culture & Society). Student year is derived from the first two letters and next two digits of the registration number (for example `RA2311003012002` means admission year 2023). The academic year starts in June: that example is year 3 in February 2026 and year 4 from June 2026.
 - **Device management (`/devices`)** — check online status, last heartbeat, device clock, software version, Git commit and commit message; request an NTP time synchronization or software update.
 - **Reports (`/export`)** — filter and export attendance sessions, raw events, and member details.
 - **Offline-first attendance** — the Pi caches active RFID members in SQLite and queues attendance events locally when the network is unavailable, then syncs when connectivity returns.
@@ -71,6 +71,8 @@ Before deploying the member profile and device-management changes, run this migr
 ```text
 supabase/migrations/20261218000000_student_profiles_and_device_status.sql
 ```
+
+Also run `supabase/migrations/20261219000000_require_member_department.sql` to require a department for every member. Existing blank department values are backfilled to `Unassigned`; update these records to their actual departments from **Manage Members**.
 
 The migration:
 

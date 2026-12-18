@@ -8,7 +8,7 @@ export type Member = {
   email: string | null;
   phone: string | null;
   section: string | null;
-  department: string | null;
+  department: string;
   rfid_uid: string | null;
   is_active: boolean;
   created_at: string;
