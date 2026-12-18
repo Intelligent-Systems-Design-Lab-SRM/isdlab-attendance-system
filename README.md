@@ -37,35 +37,39 @@ The following screenshots showcase the web application and its administrative ca
 
 <!-- SCREENSHOT 1: Public homepage -->
 <p align="center">
-  <img src="docs/screenshots/homepage.png" alt="ISD Lab Attendance System Homepage" width="100%" />
+  <img width="2940" height="1594" alt="image" src="https://github.com/user-attachments/assets/cb77a56a-527d-45af-b584-3c1e420d9f83" />
   <br />
   <em>Public homepage and live device status</em>
 </p>
 
 <!-- SCREENSHOT 2: Admin dashboard -->
 <p align="center">
-  <img src="docs/screenshots/dashboard.png" alt="Attendance Dashboard" width="100%" />
+ <img width="2936" height="1590" alt="image" src="https://github.com/user-attachments/assets/89033592-f150-46c4-b93f-934075a3f634" />
+
   <br />
   <em>Administrative attendance dashboard</em>
 </p>
 
 <!-- SCREENSHOT 3: Member management -->
 <p align="center">
-  <img src="docs/screenshots/members.png" alt="Member Management" width="100%" />
+ <img width="2934" height="1592" alt="image" src="https://github.com/user-attachments/assets/550521f4-c183-4783-abc2-5f10bc77c8e4" />
+
   <br />
   <em>Member directory and RFID card management</em>
 </p>
 
 <!-- SCREENSHOT 4: Device management -->
 <p align="center">
-  <img src="docs/screenshots/devices.png" alt="Device Management" width="100%" />
+  <img width="2940" height="1590" alt="image" src="https://github.com/user-attachments/assets/38099553-2e6c-44b1-942d-e43d77edf734" />
+
   <br />
   <em>Raspberry Pi device monitoring and management</em>
 </p>
 
 <!-- SCREENSHOT 5: Attendance reports -->
 <p align="center">
-  <img src="docs/screenshots/reports.png" alt="Attendance Reports" width="100%" />
+  <img width="2940" height="1592" alt="image" src="https://github.com/user-attachments/assets/6cc13c7c-08f9-42a7-a69c-f3b7c41a5f01" />
+
   <br />
   <em>Attendance records and report exports</em>
 </p>
