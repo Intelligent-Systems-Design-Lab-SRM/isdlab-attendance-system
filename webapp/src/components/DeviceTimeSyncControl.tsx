@@ -57,7 +57,7 @@ export function DeviceTimeSyncControl() {
   }, [command, refresh]);
 
   async function synchronizeTime() {
-    if (!window.confirm("Ask the Raspberry Pi to resynchronize its system clock using NTP?")) return;
+    if (!window.confirm("Ask the Raspberry Pi to synchronize its clock over HTTPS?")) return;
     setRequesting(true);
     setError("");
     try {
@@ -84,7 +84,7 @@ export function DeviceTimeSyncControl() {
     ? "Checking time-sync status…"
     : active
       ? command.status === "requested" ? "Time sync queued." : "Synchronizing device clock…"
-      : command?.message || "Request an NTP clock resynchronization.";
+      : command?.message || "Request a secure HTTPS time synchronization.";
 
   return (
     <div className="space-y-2">

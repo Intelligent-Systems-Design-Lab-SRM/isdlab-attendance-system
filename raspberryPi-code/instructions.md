@@ -94,6 +94,14 @@ Run `supabase/migrations/20261218000000_student_profiles_and_device_status.sql` 
 
 The device status API reads from the private table on the server and only publishes liveness, clock, and source-version metadata.
 
+The attendance daemon checks HTTPS time sources immediately after startup, then
+retries periodically if there is no network connection. When the clock needs a
+correction, it adjusts all locally recorded attendance timestamps by the same
+offset and re-queues them so Supabase records are updated. HTTPS certificate
+validation requires the Pi's current clock to be reasonably close to real time;
+if it is too far out for TLS validation, set it manually once before starting
+the daemon.
+
 Add these server-side environment variables to the web application deployment (for example, Vercel project settings), then redeploy:
 
 - `NEXT_PUBLIC_SUPABASE_URL`

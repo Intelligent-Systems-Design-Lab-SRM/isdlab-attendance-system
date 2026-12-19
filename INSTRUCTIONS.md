@@ -445,9 +445,15 @@ origin
 
 ### Force Device Time Sync
 
-The dashboard can request NTP time synchronization.
+The dashboard can request the Raspberry Pi to synchronize its clock using HTTPS
+time headers. The daemon also checks the time at startup and retries when the
+network is unavailable.
 
-The Raspberry Pi receives the command through Supabase Realtime and enables or restarts NTP synchronization.
+If the clock is corrected, locally queued attendance timestamps are shifted by
+the same amount and uploaded again so previously synchronized records are
+corrected in Supabase too. HTTPS sources require a valid TLS certificate chain;
+if the clock is far enough out that certificate validation fails, bootstrap the
+clock manually before relying on HTTPS synchronization.
 
 ### Important Update Behaviour
 

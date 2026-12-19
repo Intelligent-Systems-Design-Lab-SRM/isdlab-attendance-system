@@ -9,6 +9,7 @@ from typing import Optional, Dict
 from supabase import create_client, acreate_client
 import config
 import local_db
+from time_sync import fetch_https_time, set_system_time
 
 
 class SyncManager:
@@ -17,6 +18,8 @@ class SyncManager:
         self.sync_client = create_client(config.SUPABASE_URL, config.SUPABASE_SERVICE_KEY)
         self._active_session: Optional[Dict] = None
         self._session_lock = threading.Lock()
+        self._attendance_sync_lock = threading.Lock()
+        self._time_sync_lock = threading.Lock()
 
     def get_active_enrollment(self) -> Optional[Dict]:
         with self._session_lock:
@@ -74,6 +77,7 @@ class SyncManager:
         print(f"[ENROLL] Bound UID {uid} to member {member_id}")
 
     def start_background_threads(self):
+        threading.Thread(target=self._time_sync_loop, daemon=True).start()
         threading.Thread(target=self._periodic_sync_loop, daemon=True).start()
         threading.Thread(target=self._realtime_thread_entry, daemon=True).start()
 
@@ -117,33 +121,8 @@ class SyncManager:
             return
 
         try:
-            subprocess.run(
-                ["timedatectl", "set-ntp", "true"],
-                check=True,
-                capture_output=True,
-                text=True,
-                timeout=15,
-            )
-            subprocess.run(
-                ["systemctl", "restart", "systemd-timesyncd.service"],
-                check=True,
-                capture_output=True,
-                text=True,
-                timeout=15,
-            )
-            result = subprocess.run(
-                ["timedatectl", "show", "-p", "NTPSynchronized", "--value"],
-                check=True,
-                capture_output=True,
-                text=True,
-                timeout=15,
-            )
-            synchronized = result.stdout.strip().lower() == "yes"
-            message = (
-                "Clock synchronization requested; NTP reports the clock synchronized."
-                if synchronized
-                else "Clock synchronization requested; waiting for NTP to synchronize."
-            )
+            correction_seconds, corrected = self._synchronize_clock()
+            message = self._time_sync_message(correction_seconds, corrected)
             self.sync_client.table("device_update_commands").update({
                 "status": "succeeded",
                 "finished_at": datetime.now(timezone.utc).isoformat(),
@@ -156,6 +135,47 @@ class SyncManager:
                 "message": str(error)[:1000],
             }).eq("id", command_id).eq("status", "running").execute()
             print(f"[TIME SYNC ERROR] Could not synchronize device clock: {error}")
+
+    def _synchronize_clock(self):
+        with self._time_sync_lock:
+            trusted_time, trusted_monotonic = fetch_https_time()
+            with self._attendance_sync_lock:
+                return local_db.synchronize_clock(
+                    trusted_time, trusted_monotonic, set_system_time
+                )
+
+    @staticmethod
+    def _time_sync_message(correction_seconds: float, corrected: bool) -> str:
+        if corrected:
+            return (
+                f"Clock synchronized over HTTPS; corrected by {correction_seconds:.1f} "
+                "seconds and queued attendance timestamps for resynchronization."
+            )
+        return (
+            "HTTPS time check complete; the device clock is within "
+            f"{config.TIME_SYNC_CORRECTION_THRESHOLD_SECONDS:.1f} seconds."
+        )
+
+    def _time_sync_loop(self):
+        retry_delay = config.SYNC_INTERVAL_SECONDS
+        while True:
+            try:
+                correction_seconds, corrected = self._synchronize_clock()
+                print(
+                    "[TIME SYNC] "
+                    + self._time_sync_message(correction_seconds, corrected)
+                )
+                retry_delay = config.TIME_SYNC_INTERVAL_SECONDS
+                time.sleep(config.TIME_SYNC_INTERVAL_SECONDS)
+            except Exception as error:
+                print(
+                    f"[TIME SYNC] HTTPS sync unavailable ({error}); "
+                    f"retrying in {retry_delay}s."
+                )
+                time.sleep(retry_delay)
+                retry_delay = min(
+                    retry_delay * 2, config.TIME_SYNC_RETRY_MAX_SECONDS
+                )
 
     def _dispatch_device_command(self, command):
         command_id = command.get("id")
@@ -244,13 +264,14 @@ class SyncManager:
         backoff = config.SYNC_INTERVAL_SECONDS
         while True:
             try:
-                batch = local_db.get_unsynced_batch(50)
-                if batch:
-                    self.sync_client.table("attendance_logs").upsert(
-                        batch, on_conflict="event_id"
-                    ).execute()
-                    local_db.mark_synced([row["event_id"] for row in batch])
-                    print(f"[SYNC] Uploaded {len(batch)} attendance logs.")
+                with self._attendance_sync_lock:
+                    batch = local_db.get_unsynced_batch(50)
+                    if batch:
+                        self.sync_client.table("attendance_logs").upsert(
+                            batch, on_conflict="event_id"
+                        ).execute()
+                        local_db.mark_synced([row["event_id"] for row in batch])
+                        print(f"[SYNC] Uploaded {len(batch)} attendance logs.")
 
                 res = (
                     self.sync_client.table("members")

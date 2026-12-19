@@ -1,8 +1,9 @@
 import sqlite3
 import threading
+import time
 import uuid
-from datetime import datetime, timezone
-from typing import Optional, Dict, List
+from datetime import datetime, timedelta, timezone
+from typing import Callable, Dict, List, Optional, Tuple
 import config
 
 _lock = threading.Lock()
@@ -122,3 +123,42 @@ def mark_synced(event_ids: List[str]):
             f"UPDATE attendance_queue SET synced = 1 WHERE event_id IN ({placeholders})",
             event_ids,
         )
+
+
+def synchronize_clock(
+    trusted_time: datetime,
+    trusted_monotonic: float,
+    set_system_time: Callable[[datetime], None],
+) -> Tuple[float, bool]:
+    with _lock, get_conn() as conn:
+        target_time = trusted_time + timedelta(
+            seconds=time.monotonic() - trusted_monotonic
+        )
+        correction_seconds = (
+            target_time - datetime.now(timezone.utc)
+        ).total_seconds()
+        if abs(correction_seconds) < config.TIME_SYNC_CORRECTION_THRESHOLD_SECONDS:
+            return correction_seconds, False
+
+        rows = conn.execute(
+            "SELECT event_id, scanned_at FROM attendance_queue"
+        ).fetchall()
+        corrected_rows = []
+        correction = timedelta(seconds=correction_seconds)
+        for row in rows:
+            scanned_at = datetime.fromisoformat(row["scanned_at"])
+            if scanned_at.tzinfo is None:
+                scanned_at = scanned_at.replace(tzinfo=timezone.utc)
+            corrected_rows.append(
+                (
+                    (scanned_at.astimezone(timezone.utc) + correction).isoformat(),
+                    row["event_id"],
+                )
+            )
+
+        conn.executemany(
+            "UPDATE attendance_queue SET scanned_at = ?, synced = 0 WHERE event_id = ?",
+            corrected_rows,
+        )
+        set_system_time(target_time)
+        return correction_seconds, True
