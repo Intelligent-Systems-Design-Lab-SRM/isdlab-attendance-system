@@ -3,6 +3,12 @@ import { IsdLabLogo } from "@/components/IsdLabLogo";
 export function Footer() {
   const commitId = process.env.VERCEL_GIT_COMMIT_SHA;
   const deploymentId = process.env.VERCEL_DEPLOYMENT_ID;
+  const commitRef = process.env.VERCEL_GIT_COMMIT_REF;
+  const versionTag =
+    process.env.VERCEL_GIT_COMMIT_TAG ??
+    (commitRef && /^v\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(commitRef)
+      ? commitRef
+      : undefined);
 
   return (
     <footer className="border-t border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
@@ -29,11 +35,17 @@ export function Footer() {
               Harshilmalhotra.in
             </a>
           </p>
-          {(commitId || deploymentId) && (
+          {(commitId || deploymentId || versionTag) && (
             <p className="break-all font-mono text-[10px] text-zinc-400">
               {commitId && (
                 <>
                   Commit {commitId.slice(0, 7)}
+                  {(versionTag || deploymentId) && " · "}
+                </>
+              )}
+              {versionTag && (
+                <>
+                  Tag {versionTag}
                   {deploymentId && " · "}
                 </>
               )}
