@@ -69,7 +69,8 @@ function getSessionStatus(session: PairedSession): {
   if (isValidInsideSession(session)) {
     return {
       label: "Currently inside",
-      className: "border-emerald-500/25 bg-emerald-500/10 text-emerald-300",
+      className:
+        "border-[var(--ds-accent-border)] bg-[var(--ds-success-soft)] text-[var(--ds-success)]",
     };
   }
   if (isValidCompletedSession(session)) {
@@ -81,12 +82,13 @@ function getSessionStatus(session: PairedSession): {
   if (isEntryMissingSession(session)) {
     return {
       label: "Entry missing",
-      className: "border-amber-500/25 bg-amber-500/10 text-amber-300",
+      className:
+        "border-amber-500/25 bg-[var(--ds-warning-soft)] text-[var(--ds-warning)]",
     };
   }
   return {
     label: "Needs review",
-    className: "border-red-500/25 bg-red-500/10 text-red-300",
+    className: "border-red-500/25 bg-[var(--ds-error-soft)] text-[var(--ds-error)]",
   };
 }
 
@@ -106,23 +108,23 @@ function StatCard({
   formatValue?: (value: number) => string;
 }) {
   return (
-    <section className="min-h-[124px] rounded-lg border border-[var(--ds-border)] bg-[var(--ds-surface)] p-4">
+    <section className="flex min-h-[140px] flex-col rounded-lg border border-[var(--ds-border)] bg-[var(--ds-surface)] p-5">
       <div className="flex items-start justify-between gap-3">
         <p className="text-xs font-medium text-[var(--ds-text-muted)]">{title}</p>
         <Icon className="h-4 w-4 shrink-0 text-[var(--ds-text-muted)]" aria-hidden="true" />
       </div>
       {loading ? (
-        <Skeleton className="mt-4 h-7 w-20" />
+        <Skeleton className="mt-3 h-7 w-20" />
       ) : metric.error ? (
         <p className="mt-3 text-xs text-[var(--ds-error)]" role="status">
           Unavailable
         </p>
       ) : (
-        <p className="mt-2 text-2xl font-semibold tracking-tight text-[var(--ds-text)]">
+        <p className="mt-3 text-2xl font-semibold tracking-tight text-[var(--ds-text)]">
           {metric.value === null ? "—" : formatValue?.(metric.value) ?? metric.value}
         </p>
       )}
-      <p className="mt-1 text-[11px] leading-4 text-[var(--ds-text-muted)]">
+      <p className="mt-auto pt-2 text-[11px] leading-4 text-[var(--ds-text-muted)]">
         {metric.error ? metric.error : helper}
       </p>
     </section>
@@ -141,7 +143,7 @@ function ActivityChart({
   const maxCount = Math.max(1, ...days.map(({ count }) => count));
 
   return (
-    <section className="rounded-lg border border-[var(--ds-border)] bg-[var(--ds-surface)] p-4">
+    <section className="rounded-lg border border-[var(--ds-border)] bg-[var(--ds-surface)] p-5">
       <div className="flex items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-semibold text-[var(--ds-text)]">Entry activity</h2>
@@ -152,18 +154,22 @@ function ActivityChart({
         <Activity className="h-4 w-4 text-[var(--ds-text-muted)]" aria-hidden="true" />
       </div>
       {loading ? (
-        <div className="mt-5 flex h-28 items-end gap-3">
-          {days.map(({ date }) => (
-            <Skeleton key={date} className="min-h-4 flex-1" style={{ height: "55%" }} />
+        <div className="mt-4 grid h-24 grid-cols-7 items-end gap-2 sm:gap-3" aria-hidden="true">
+          {Array.from({ length: 7 }, (_, index) => (
+            <Skeleton key={index} className="min-h-3 w-full" style={{ height: "45%" }} />
           ))}
         </div>
       ) : error ? (
         <div className="mt-4">
           <ErrorState title="Activity unavailable" description={error} className="min-h-28" />
         </div>
+      ) : days.length === 0 || days.every(({ count }) => count === 0) ? (
+        <p className="mt-4 rounded-md border border-dashed border-[var(--ds-border)] px-4 py-4 text-sm text-[var(--ds-text-muted)]">
+          No successful check-ins were recorded in the last 7 days.
+        </p>
       ) : (
         <div
-          className="mt-5 grid h-28 grid-cols-7 items-end gap-2 sm:gap-3"
+          className="mt-4 grid h-24 grid-cols-7 items-end gap-2 sm:gap-3"
           role="img"
           aria-label={`Daily check-ins: ${days.map((day) => `${day.date}: ${day.count}`).join(", ")}`}
         >
@@ -178,7 +184,7 @@ function ActivityChart({
                 <span className="text-[10px] tabular-nums text-[var(--ds-text-muted)]">
                   {count}
                 </span>
-                <div className="flex h-[72px] w-full items-end rounded-sm bg-[var(--ds-bg-subtle)]">
+                <div className="flex h-14 w-full items-end rounded-sm bg-[var(--ds-bg-subtle)]">
                   <div
                     className="w-full rounded-sm bg-emerald-500/80"
                     style={{ height: `${height}%` }}
@@ -496,10 +502,10 @@ export default function AttendanceDashboard() {
 
   return (
     <div className="p-4 sm:p-6 lg:p-8">
-      <div className="mx-auto max-w-[1440px] space-y-6">
-        <header className="flex flex-col gap-3 border-b border-[var(--ds-border)] pb-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="mx-auto max-w-[1440px] space-y-8">
+        <header className="flex flex-col gap-4 border-b border-[var(--ds-border)] pb-5 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-sm text-[var(--ds-text-secondary)]">
+            <p className="text-base leading-6 text-[var(--ds-text-secondary)]">
               Monitor laboratory occupancy, attendance and scanner health.
             </p>
           </div>
@@ -538,7 +544,7 @@ export default function AttendanceDashboard() {
         </header>
 
         <section aria-label="Today's attendance metrics">
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard
               title="Currently Inside"
               metric={insideMetric}
@@ -572,7 +578,7 @@ export default function AttendanceDashboard() {
               formatValue={formatDuration}
             />
           </div>
-          <p className="mt-2 text-[11px] leading-4 text-[var(--ds-text-muted)]">
+          <p className="mt-3 text-[11px] leading-5 text-[var(--ds-text-muted)]">
             Occupancy includes valid open sessions with a check-in and no checkout. Event totals
             count logged IN/OUT scans linked to a member. Duration excludes incomplete sessions,
             missing or future timestamps, and negative or otherwise invalid durations.
@@ -580,14 +586,10 @@ export default function AttendanceDashboard() {
         </section>
 
         <section
-          className={`rounded-lg border p-4 ${
-            deviceOffline
-              ? "border-amber-500/30 bg-[var(--ds-warning-soft)]"
-              : "border-[var(--ds-border)] bg-[var(--ds-surface)]"
-          }`}
+          className="rounded-lg border border-[var(--ds-border)] bg-[var(--ds-surface)] p-5"
           aria-labelledby="device-health-heading"
         >
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <div className="flex min-w-0 items-start gap-3">
               <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-[var(--ds-bg-subtle)] text-[var(--ds-text-secondary)]">
                 {deviceOffline ? (
@@ -605,11 +607,11 @@ export default function AttendanceDashboard() {
                     <span
                       className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
                         deviceOnline
-                          ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-300"
-                          : "border-red-500/25 bg-red-500/10 text-red-300"
+                          ? "border-[var(--ds-accent-border)] bg-[var(--ds-success-soft)] text-[var(--ds-success)]"
+                          : "border-red-500/25 bg-[var(--ds-error-soft)] text-[var(--ds-error)]"
                       }`}
                     >
-                      <span className={`h-1.5 w-1.5 rounded-full ${deviceOnline ? "bg-emerald-400" : "bg-red-400"}`} />
+                      <span className={`h-1.5 w-1.5 rounded-full ${deviceOnline ? "bg-emerald-500" : "bg-red-500"}`} />
                       {deviceOnline ? "Online" : "Offline"}
                     </span>
                   )}
@@ -622,7 +624,7 @@ export default function AttendanceDashboard() {
                     </span>
                   )}
                 </div>
-                <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--ds-text-muted)]">
+                <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-xs text-[var(--ds-text-muted)]">
                   <span>
                     Last communication:{" "}
                     {deviceStatus?.last_seen_at
@@ -641,7 +643,7 @@ export default function AttendanceDashboard() {
               </div>
             </div>
             {deviceOffline && (
-              <p className="max-w-xl text-xs font-medium leading-5 text-amber-300" role="alert">
+              <p className="w-full min-w-0 break-words rounded-md border border-amber-500/20 bg-[var(--ds-warning-soft)] px-3 py-2 text-xs font-medium leading-5 text-[var(--ds-warning)] md:max-w-sm" role="alert">
                 The scanner is offline. Live occupancy may be stale until the device reconnects.
               </p>
             )}
@@ -650,9 +652,9 @@ export default function AttendanceDashboard() {
 
         <ActivityChart days={activityDays} loading={activityLoading} error={activityError} />
 
-        <section className="space-y-3" aria-labelledby="attendance-activity-heading">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <div>
+        <section className="space-y-4" aria-labelledby="attendance-activity-heading">
+          <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+            <div className="min-w-0">
               <h2 id="attendance-activity-heading" className="text-base font-semibold text-[var(--ds-text)]">
                 Attendance activity
               </h2>
@@ -681,7 +683,7 @@ export default function AttendanceDashboard() {
           </div>
 
           <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-              <div className="flex flex-wrap gap-1" role="group" aria-label="Filter attendance sessions">
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter attendance sessions">
                 {(
                   [
                     ["all", "All"],
@@ -696,7 +698,7 @@ export default function AttendanceDashboard() {
                     type="button"
                     aria-pressed={quickFilter === value}
                     onClick={() => changeQuickFilter(value)}
-                    className={`min-h-8 rounded-md border px-2.5 text-xs font-medium transition ${
+                    className={`min-h-9 rounded-md border px-3 text-xs font-medium transition ${
                       quickFilter === value
                         ? "border-[var(--ds-accent-border)] bg-[var(--ds-accent-soft)] text-[var(--ds-accent)]"
                         : "border-transparent text-[var(--ds-text-muted)] hover:bg-[var(--ds-surface-hover)] hover:text-[var(--ds-text)]"
@@ -706,7 +708,7 @@ export default function AttendanceDashboard() {
                   </button>
                 ))}
               </div>
-              <label className="relative block w-full xl:max-w-xs">
+              <label className="relative block w-full xl:max-w-sm">
                 <span className="sr-only">Search attendance</span>
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ds-text-muted)]" aria-hidden="true" />
                 <input
@@ -750,7 +752,7 @@ export default function AttendanceDashboard() {
               />
             ) : (
               <div className="overflow-x-auto">
-                <table className="ds-table min-w-[980px]">
+                <table className="ds-table dashboard-attendance-table min-w-[980px]">
                   <thead>
                     <tr>
                       <th>Member</th>

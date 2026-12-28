@@ -376,6 +376,10 @@ body {
   background: var(--ds-surface-hover);
 }
 
+.dashboard-attendance-table td {
+  padding-block: 10px;
+}
+
 .ds-tabs {
   display: inline-flex;
   min-height: 36px;

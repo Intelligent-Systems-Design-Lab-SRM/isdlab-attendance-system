@@ -238,7 +238,7 @@ function SidebarContent({
         ))}
       </nav>
 
-      <div className="space-y-2 border-t border-[var(--ds-border)] p-2">
+      <div className="space-y-3 border-t border-[var(--ds-border)] p-3">
         <DeviceIndicator collapsed={collapsed} />
         <button
           type="button"
@@ -268,18 +268,20 @@ function SidebarContent({
             </span>
           )}
         </button>
-        <button
-          type="button"
-          onClick={handleLogout}
-          disabled={loggingOut}
-          title={collapsed ? "Log out" : undefined}
-          className={`flex h-9 w-full items-center rounded-md border border-transparent text-sm font-medium text-[var(--ds-error)] transition hover:border-red-500/20 hover:bg-[var(--ds-error-soft)] disabled:opacity-60 ${
-            collapsed ? "justify-center" : "gap-2 px-3"
-          }`}
-        >
-          <LogOut className="h-4 w-4 shrink-0" />
-          {!collapsed && <span>{loggingOut ? "Logging out..." : "Log out"}</span>}
-        </button>
+        <div className="border-t border-[var(--ds-border)] pt-2">
+          <button
+            type="button"
+            onClick={handleLogout}
+            disabled={loggingOut}
+            title={collapsed ? "Log out" : undefined}
+            className={`flex h-9 w-full items-center rounded-md border border-transparent text-sm font-medium text-[var(--ds-error)] transition hover:border-red-500/20 hover:bg-[var(--ds-error-soft)] disabled:opacity-60 ${
+              collapsed ? "justify-center" : "gap-2 px-3"
+            }`}
+          >
+            <LogOut className="h-4 w-4 shrink-0" />
+            {!collapsed && <span>{loggingOut ? "Logging out..." : "Log out"}</span>}
+          </button>
+        </div>
       </div>
     </div>
   );

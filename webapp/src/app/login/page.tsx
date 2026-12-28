@@ -115,26 +115,25 @@ function LoginForm() {
   }
 
   return (
-    <div className="flex flex-1 flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+    <div className="flex min-h-svh flex-1 flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
 
       {/* Navbar */}
-      <nav className="sticky top-0 z-50 border-b border-zinc-200/80 bg-white/90 backdrop-blur-xl dark:border-zinc-800 dark:bg-zinc-950/90">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-3 sm:px-8">
+      <nav className="sticky top-0 z-50 border-b border-zinc-200/80 bg-white/90 pt-[env(safe-area-inset-top)] backdrop-blur-xl dark:border-zinc-800 dark:bg-zinc-950/90">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5 sm:px-8 sm:py-3">
 
           {/* Compact lab identity */}
           <Link
             href="/"
-            className="group flex items-center gap-2.5"
+            className="group flex min-w-0 items-center gap-2.5"
             aria-label="ISD Lab home"
           >
             <IsdLabLogo className="h-9 w-9 shrink-0 transition group-hover:scale-105" />
 
-            <div>
-              <p className="text-sm font-bold tracking-tight">ISD Lab</p>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-bold tracking-tight">ISD Lab Attendance</p>
               <p className="mt-0.5 text-[10px] font-medium uppercase tracking-[0.16em] text-zinc-500">
                 SRMIST
               </p>
-              <Footer />
             </div>
           </Link>
 
@@ -162,20 +161,20 @@ function LoginForm() {
       </nav>
 
       {/* Main content */}
-      <main className="relative flex flex-1 items-center justify-center overflow-hidden px-5 py-8 sm:px-8 sm:py-12">
+      <main className="relative flex flex-1 items-center justify-center overflow-x-clip px-4 py-5 sm:px-8 sm:py-12">
 
         {/* Background decoration */}
         <div className="pointer-events-none absolute -left-40 top-0 h-96 w-96 rounded-full bg-emerald-500/10 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-40 -right-40 h-96 w-96 rounded-full bg-emerald-500/10 blur-3xl" />
+        <div className="pointer-events-none absolute bottom-12 right-0 h-72 w-72 rounded-full bg-emerald-500/10 blur-3xl" />
 
         <div className="relative w-full max-w-md">
           {/* Login Card */}
-            <div className="overflow-hidden rounded-3xl border border-zinc-200 bg-white shadow-2xl shadow-zinc-900/5 dark:border-zinc-800 dark:bg-zinc-900/80 dark:shadow-black/30">
+            <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl shadow-zinc-900/5 dark:border-zinc-800 dark:bg-zinc-900/80 dark:shadow-black/30">
 
               {/* Card header */}
-              <div className="border-b border-zinc-100 px-7 pb-6 pt-8 dark:border-zinc-800 sm:px-9">
+              <div className="border-b border-zinc-100 px-5 pb-5 pt-6 dark:border-zinc-800 sm:px-9 sm:pb-6 sm:pt-8">
 
-                <div className="mb-6 flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-lg shadow-emerald-600/20">
+                <div className="mb-5 flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-lg shadow-emerald-600/20 sm:mb-6 sm:h-12 sm:w-12">
                   <LockIcon />
                 </div>
 
@@ -193,28 +192,27 @@ function LoginForm() {
                 </p>
               </div>
 
-              <div className="space-y-6 px-7 py-7 sm:px-9">
+              <div className="space-y-5 px-5 py-5 sm:space-y-6 sm:px-9 sm:py-7">
 
                 {/* SSO notice */}
                 <div
                   role="status"
-                  className="flex items-start gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs leading-6 text-amber-900 dark:text-amber-200"
+                  className="flex min-w-0 items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs leading-5 text-amber-900 sm:gap-3 sm:rounded-2xl sm:p-4 sm:leading-6 dark:text-amber-200"
                 >
                   <InfoIcon className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
 
-                  <p>
+                  <p className="min-w-0">
                     <span className="font-bold">
                       Upcoming SSO Migration
                     </span>
-                    <br />
-                    Starting <strong>1st January 2027</strong>, sign-in will
-                    move to Single Sign-On (SSO). Watch your email for
-                    enrollment details.
+                    {" "}Starting <strong>1st January 2027</strong>, sign-in will
+                    move to Single Sign-On (SSO). Watch your email for enrollment
+                    details.
                   </p>
                 </div>
 
                 {/* Login form */}
-                <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+                <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5" noValidate>
 
                   <div className="space-y-2">
                     <label
@@ -242,7 +240,7 @@ function LoginForm() {
                         }}
                         aria-invalid={Boolean(error)}
                         aria-describedby={error ? "login-error" : undefined}
-                        className="w-full rounded-xl border border-zinc-300 bg-zinc-50 px-4 py-3.5 pr-16 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                        className="min-h-12 w-full min-w-0 rounded-xl border border-zinc-300 bg-zinc-50 px-4 py-3 pr-16 text-sm text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/10 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                       />
 
                       <button
@@ -273,7 +271,7 @@ function LoginForm() {
                   <button
                     type="submit"
                     disabled={submitting || !password.trim()}
-                    className="flex w-full items-center justify-center gap-3 rounded-xl bg-emerald-600 px-5 py-4 text-sm font-bold text-white shadow-lg shadow-emerald-600/20 transition hover:-translate-y-0.5 hover:bg-emerald-700 hover:shadow-emerald-600/30 active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
+                    className="flex min-h-12 w-full items-center justify-center gap-3 rounded-xl bg-emerald-600 px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-emerald-600/20 transition hover:-translate-y-0.5 hover:bg-emerald-700 hover:shadow-emerald-600/30 active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
                   >
                     {submitting ? (
                       <>
@@ -306,6 +304,10 @@ function LoginForm() {
 
         </div>
       </main>
+
+      <div className="pb-[env(safe-area-inset-bottom)]">
+        <Footer />
+      </div>
 
     </div>
   );
