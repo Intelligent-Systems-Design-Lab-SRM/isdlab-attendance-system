@@ -1,67 +1,46 @@
 import { IsdLabLogo } from "@/components/IsdLabLogo";
 
 export function Footer() {
-  const commitId = process.env.VERCEL_GIT_COMMIT_SHA;
-  const deploymentId = process.env.VERCEL_DEPLOYMENT_ID;
-  const commitRef = process.env.VERCEL_GIT_COMMIT_REF;
-  const versionTag =
-    process.env.VERCEL_GIT_COMMIT_TAG ??
-    (commitRef && /^v\d+\.\d+\.\d+(?:[-+][\w.-]+)?$/.test(commitRef)
-      ? commitRef
-      : undefined);
-
   return (
-    <footer className="border-t border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
-      <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-5 px-5 py-8 text-center sm:flex-row sm:px-8 sm:text-left">
-        <div className="flex items-center gap-3">
-          <IsdLabLogo className="h-9 w-9" />
-          <div>
-            <p className="text-sm font-bold">Intelligent Systems Design Lab</p>
-            <p className="text-xs text-zinc-500">SRM Institute of Science and Technology</p>
+    <footer className="mt-auto border-t border-[var(--ds-border)] bg-[var(--ds-bg)]">
+      <div className="px-4 py-4 lg:px-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2.5">
+            <IsdLabLogo className="h-8 w-8" />
+            <div>
+              <p className="text-xs font-semibold text-[var(--ds-text)]">
+                Intelligent Systems Design Lab
+              </p>
+              <p className="mt-0.5 text-[11px] text-[var(--ds-text-muted)]">
+                SRM Institute of Science and Technology
+              </p>
+            </div>
           </div>
+
+          <a
+            href="https://isdlabsrm.in/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-xs font-semibold text-[var(--ds-accent)] hover:underline"
+          >
+            isdlabsrm.in
+          </a>
         </div>
 
-        <div className="text-xs leading-6 text-zinc-500">
-          <p>Designed for smarter laboratory management.</p>
+        <div className="mt-3 flex flex-col gap-1 border-t border-[var(--ds-border)] pt-3 text-[11px] text-[var(--ds-text-muted)] sm:flex-row sm:items-center sm:justify-between">
           <p>© 2026 ISD Lab · SRMIST</p>
           <p>
-            Made with <span className="text-red-500" aria-label="love">♥</span> by{" "}
+            Designed &amp; developed by{" "}
             <a
-              href="https://harshilmalhotra.in"
+              href="https://harshilmalhotra.dev/"
               target="_blank"
               rel="noopener noreferrer"
-              className="font-medium text-emerald-700 hover:underline dark:text-emerald-400"
+              className="font-medium text-[var(--ds-text-secondary)] hover:text-[var(--ds-accent)]"
             >
-              Harshilmalhotra.in
+              Harshil Malhotra
             </a>
           </p>
-          {(commitId || deploymentId || versionTag) && (
-            <p className="break-all font-mono text-[10px] text-zinc-400">
-              {commitId && (
-                <>
-                  Commit {commitId.slice(0, 7)}
-                  {(versionTag || deploymentId) && " · "}
-                </>
-              )}
-              {versionTag && (
-                <>
-                  Tag {versionTag}
-                  {deploymentId && " · "}
-                </>
-              )}
-              {deploymentId && <>Deployment {deploymentId}</>}
-            </p>
-          )}
         </div>
-
-        <a
-          href="https://isdlabsrm.in/"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-sm font-semibold text-emerald-700 transition hover:text-emerald-500 dark:text-emerald-400"
-        >
-          isdlabsrm.in →
-        </a>
       </div>
     </footer>
   );

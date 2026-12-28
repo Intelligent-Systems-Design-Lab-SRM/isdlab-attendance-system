@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { IsdLabLogo } from "@/components/IsdLabLogo";
 import { DeviceLiveStatus } from "@/components/DeviceLiveStatus";
+import { Footer } from "@/components/Footer";
 
 const features = [
   {
@@ -50,7 +51,8 @@ const features = [
 
 export default function HomePage() {
   return (
-    <main className="min-h-screen bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+    <>
+      <main className="min-h-screen flex-1 bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
 
       {/* Navigation */}
       <nav className="sticky top-0 z-50 border-b border-zinc-200/80 bg-white/90 backdrop-blur-xl dark:border-zinc-800 dark:bg-zinc-950/90">
@@ -267,6 +269,8 @@ export default function HomePage() {
         </div>
       </section>
 
-    </main>
+      </main>
+      <Footer />
+    </>
   );
 }

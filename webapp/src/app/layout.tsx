@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { ThemeProvider } from "@/components/ThemeProvider";
-import { Footer } from "@/components/Footer";
 
 export const metadata: Metadata = {
   title: "ISD Lab Attendance | attendance.isdlabsrm.in",
@@ -29,10 +28,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className="min-h-screen flex flex-col bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 antialiased transition-colors">
+      <body className="min-h-screen flex flex-col antialiased">
         <ThemeProvider>
           <div className="flex-1 flex flex-col min-w-0">{children}</div>
-          <Footer />
         </ThemeProvider>
       </body>
     </html>

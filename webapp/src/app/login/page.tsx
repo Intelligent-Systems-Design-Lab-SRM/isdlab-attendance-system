@@ -2,10 +2,11 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { IsdLabLogo } from "@/components/IsdLabLogo";
 import { useTheme } from "@/components/ThemeProvider";
+import { Footer } from "@/components/Footer";
 
 function SunIcon({ className = "w-4 h-4" }: { className?: string }) {
   return (
@@ -65,15 +66,10 @@ function LoginForm() {
 
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const [mounted, setMounted] = useState(false);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   const redirectTarget = getSafeRedirectTarget(searchParams.get("from"));
 
@@ -138,6 +134,7 @@ function LoginForm() {
               <p className="mt-0.5 text-[10px] font-medium uppercase tracking-[0.16em] text-zinc-500">
                 SRMIST
               </p>
+              <Footer />
             </div>
           </Link>
 
@@ -150,20 +147,14 @@ function LoginForm() {
               aria-label="Toggle color theme"
               className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-3 text-xs font-semibold text-zinc-600 transition hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
             >
-              {mounted ? (
-                <>
-                  {theme === "dark" ? (
-                    <SunIcon className="h-4 w-4 text-amber-400" />
-                  ) : (
-                    <MoonIcon className="h-4 w-4" />
-                  )}
-                  <span className="hidden sm:inline">
-                    {theme === "dark" ? "Light Mode" : "Dark Mode"}
-                  </span>
-                </>
+              {theme === "dark" ? (
+                <SunIcon className="h-4 w-4 text-amber-400" />
               ) : (
-                <span className="h-4 w-4" />
+                <MoonIcon className="h-4 w-4" />
               )}
+              <span className="hidden sm:inline">
+                {theme === "dark" ? "Light Mode" : "Dark Mode"}
+              </span>
             </button>
 
           </div>
