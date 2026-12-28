@@ -289,7 +289,6 @@ export default function AttendanceDashboard() {
           .select("event_id", { count: "exact", head: true })
           .eq("direction", "IN")
           .not("member_id", "is", null)
-          .neq("member_id", "")
           .gte("scanned_at", start)
           .lte("scanned_at", end),
         supabase
@@ -297,7 +296,6 @@ export default function AttendanceDashboard() {
           .select("event_id", { count: "exact", head: true })
           .eq("direction", "OUT")
           .not("member_id", "is", null)
-          .neq("member_id", "")
           .gte("scanned_at", start)
           .lte("scanned_at", end),
       ]);
@@ -337,9 +335,15 @@ export default function AttendanceDashboard() {
             result.status === "rejected"
               ? result.reason
               : result.value.error;
+          const errorMessage =
+            result.status === "fulfilled"
+              ? error?.message
+              : error instanceof Error
+                ? error.message
+                : null;
           setMetric({
             value: null,
-            error: error instanceof Error ? error.message : `Could not load ${label}.`,
+            error: errorMessage || `Could not load ${label}.`,
           });
         }
       };
@@ -410,7 +414,6 @@ export default function AttendanceDashboard() {
             .select("event_id", { count: "exact", head: true })
             .eq("direction", "IN")
             .not("member_id", "is", null)
-            .neq("member_id", "")
             .gte("scanned_at", istDayStartUTC(date))
             .lte("scanned_at", getEffectiveDayEnd(date));
           if (error) throw new Error(error.message);
