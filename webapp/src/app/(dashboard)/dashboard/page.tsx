@@ -503,13 +503,8 @@ export default function AttendanceDashboard() {
   return (
     <div className="p-4 sm:p-6 lg:p-8">
       <div className="mx-auto max-w-[1440px] space-y-8">
-        <header className="flex flex-col gap-4 border-b border-[var(--ds-border)] pb-5 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="text-base leading-6 text-[var(--ds-text-secondary)]">
-              Monitor laboratory occupancy, attendance and scanner health.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+        <header className="flex justify-end">
+          <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
             <input
               type="date"
               aria-label="Filter attendance by date"
