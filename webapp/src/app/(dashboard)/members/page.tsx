@@ -1,11 +1,43 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowDownToLine,
+  ArrowUpDown,
+  Search,
+  UserRound,
+} from "lucide-react";
 import { supabase } from "@/lib/supabase";
-import { Member, MemberRole } from "@/lib/types";
-import { getStudentYear, getTodayIST } from "@/lib/date";
+import { Member, MemberRole, PairedSession } from "@/lib/types";
+import {
+  formatDuration,
+  formatISTDateTime,
+  getStudentYear,
+  getTodayIST,
+  shiftDateString,
+} from "@/lib/date";
 import { exportMembersCsv } from "@/lib/export";
+import {
+  Badge,
+  Button,
+  Card,
+  ConfirmDialog,
+  Dialog,
+  EmptyState,
+  ErrorState,
+  Skeleton,
+} from "@/components/ui";
 
+type RoleFilter = MemberRole | "all";
+type RfidFilter = "all" | "assigned" | "unassigned";
+type SortOption = "recent" | "name" | "registration" | "activity";
+type MemberActivityRow = Pick<
+  PairedSession,
+  "member_id" | "session_status" | "check_in_at" | "check_out_at" | "duration_minutes"
+>;
+type MemberActivity = { entries: number; lastEntryAt: string | null };
+
+const PAGE_SIZE = 20;
 const DEPARTMENTS = [
   {
     group: "Computing & IT",
@@ -57,15 +89,86 @@ type MemberDraft = {
   is_active: boolean;
 };
 
-const FIELD_CLASS =
-  "w-full rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 text-sm text-zinc-900 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100";
+const FIELD_CLASS = "ds-control";
 
 async function fetchMembersList(): Promise<Member[]> {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("members")
     .select("*")
     .order("created_at", { ascending: false });
-  return (data as Member[]) || [];
+  if (error) throw new Error(error.message);
+  return (data as Member[]) ?? [];
+}
+
+function isValidMemberVisit(session: MemberActivityRow): boolean {
+  if (!session.member_id || !session.check_in_at) return false;
+  const checkIn = Date.parse(session.check_in_at);
+  if (!Number.isFinite(checkIn) || checkIn > Date.now()) return false;
+
+  if (session.session_status === "INSIDE") {
+    return session.check_out_at === null;
+  }
+  if (session.session_status !== "COMPLETED" || !session.check_out_at) return false;
+  const checkOut = Date.parse(session.check_out_at);
+  return (
+    Number.isFinite(checkOut) &&
+    checkOut >= checkIn &&
+    checkOut <= Date.now() &&
+    typeof session.duration_minutes === "number" &&
+    Number.isFinite(session.duration_minutes) &&
+    session.duration_minutes >= 0
+  );
+}
+
+async function fetchMemberActivity(): Promise<Record<string, MemberActivity>> {
+  const today = getTodayIST();
+  const startDate = shiftDateString(today, -29);
+  const visits = new Map<string, MemberActivity>();
+  const pageSize = 1000;
+  let from = 0;
+
+  while (true) {
+    const { data, error } = await supabase
+      .from("paired_attendance_sessions")
+      .select("member_id,session_status,check_in_at,check_out_at,duration_minutes")
+      .gte("attendance_date", startDate)
+      .lte("attendance_date", today)
+      .order("attendance_date", { ascending: false })
+      .order("check_in_at", { ascending: false, nullsFirst: false })
+      .range(from, from + pageSize - 1);
+    if (error) throw new Error(error.message);
+
+    const rows = (data ?? []) as MemberActivityRow[];
+    for (const row of rows) {
+      if (!isValidMemberVisit(row) || !row.check_in_at) continue;
+      const current = visits.get(row.member_id) ?? { entries: 0, lastEntryAt: null };
+      current.entries += 1;
+      if (
+        !current.lastEntryAt ||
+        Date.parse(row.check_in_at) > Date.parse(current.lastEntryAt)
+      ) {
+        current.lastEntryAt = row.check_in_at;
+      }
+      visits.set(row.member_id, current);
+    }
+
+    if (rows.length < pageSize) {
+      return Object.fromEntries(visits.entries());
+    }
+    from += pageSize;
+  }
+}
+
+async function fetchMemberAttendanceHistory(memberId: string): Promise<PairedSession[]> {
+  const { data, error } = await supabase
+    .from("paired_attendance_sessions")
+    .select("session_id,member_id,full_name,reg_no,role,rfid_uid,attendance_date,check_in_at,check_out_at,duration_minutes,session_status")
+    .eq("member_id", memberId)
+    .order("attendance_date", { ascending: false })
+    .order("check_in_at", { ascending: false, nullsFirst: false })
+    .limit(10);
+  if (error) throw new Error(error.message);
+  return (data ?? []) as PairedSession[];
 }
 
 function removeIndiaCountryCode(phone: string): string {
@@ -83,10 +186,30 @@ function formatStudentYear(regNo: string): string {
   return `${year}${suffix} year`;
 }
 
+function maskRfidUid(uid: string | null): string {
+  if (!uid) return "Not assigned";
+  return `••••${uid.slice(-4)}`;
+}
+
 export default function MembersPage() {
   const [members, setMembers] = useState<Member[]>([]);
   const [loading, setLoading] = useState(true);
+  const [membersError, setMembersError] = useState("");
   const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
+  const [rfidFilter, setRfidFilter] = useState<RfidFilter>("all");
+  const [sort, setSort] = useState<SortOption>("recent");
+  const [page, setPage] = useState(1);
+  const [memberActivity, setMemberActivity] = useState<Record<string, MemberActivity>>({});
+  const [activityLoading, setActivityLoading] = useState(true);
+  const [activityError, setActivityError] = useState("");
+  const [selectedMember, setSelectedMember] = useState<Member | null>(null);
+  const [attendanceHistory, setAttendanceHistory] = useState<PairedSession[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState("");
+  const [confirmingMember, setConfirmingMember] = useState<Member | null>(null);
+  const [updatingAccess, setUpdatingAccess] = useState(false);
+  const [accessError, setAccessError] = useState("");
 
   // Form State
   const [fullName, setFullName] = useState("");
@@ -114,23 +237,89 @@ export default function MembersPage() {
   const activeScanCancellation = useRef<(() => void) | null>(null);
 
   const loadMembers = useCallback(async () => {
-    const data = await fetchMembersList();
-    setMembers(data);
-    setLoading(false);
+    setLoading(true);
+    setMembersError("");
+    try {
+      setMembers(await fetchMembersList());
+    } catch (loadError) {
+      setMembersError(
+        loadError instanceof Error ? loadError.message : "Could not load members."
+      );
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    fetchMembersList().then((data) => {
-      if (!cancelled) {
-        setMembers(data);
-        setLoading(false);
-      }
-    });
+    let active = true;
+    fetchMembersList()
+      .then((data) => {
+        if (active) {
+          setMembers(data);
+          setMembersError("");
+        }
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setMembersError(
+            loadError instanceof Error ? loadError.message : "Could not load members."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     return () => {
-      cancelled = true;
+      active = false;
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetchMemberActivity()
+      .then((activity) => {
+        if (active) setMemberActivity(activity);
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setActivityError(
+            loadError instanceof Error
+              ? loadError.message
+              : "Could not load attendance activity."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setActivityLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!selectedMember) return;
+    let active = true;
+    fetchMemberAttendanceHistory(selectedMember.id)
+      .then((history) => {
+        if (active) setAttendanceHistory(history);
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setHistoryError(
+            loadError instanceof Error
+              ? loadError.message
+              : "Could not load member attendance history."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setHistoryLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedMember]);
 
   async function sendMemberNotification(kind: "pending" | "welcome", member: Member) {
     if (!member.email) {
@@ -400,56 +589,99 @@ export default function MembersPage() {
   }
 
   async function toggleActive(member: Member) {
-    await supabase
-      .from("members")
-      .update({ is_active: !member.is_active })
-      .eq("id", member.id);
-    loadMembers();
+    if (updatingAccess) return;
+    setUpdatingAccess(true);
+    setAccessError("");
+    try {
+      const { error } = await supabase
+        .from("members")
+        .update({ is_active: !member.is_active })
+        .eq("id", member.id);
+      if (error) {
+        setAccessError(error.message);
+        return;
+      }
+      setConfirmingMember(null);
+      await loadMembers();
+    } catch (updateError: unknown) {
+      setAccessError(
+        updateError instanceof Error ? updateError.message : "Could not update member access."
+      );
+    } finally {
+      setUpdatingAccess(false);
+    }
   }
 
   function changeEdit<K extends keyof MemberDraft>(field: K, value: MemberDraft[K]) {
     setEditDraft((current) => current ? { ...current, [field]: value } : current);
   }
 
+  function openMemberDetails(member: Member) {
+    setAttendanceHistory([]);
+    setHistoryLoading(true);
+    setHistoryError("");
+    setSelectedMember(member);
+  }
+
   const filteredMembers = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return members;
-    return members.filter((m) => {
-      const accessLabel = m.is_active ? "active" : "revoked";
-      return (
-        m.full_name.toLowerCase().includes(q) ||
-        m.reg_no.toLowerCase().includes(q) ||
-        m.role.toLowerCase().includes(q) ||
-        (m.department ?? "").toLowerCase().includes(q) ||
-        (m.section ?? "").toLowerCase().includes(q) ||
-        accessLabel.includes(q) ||
-        (m.rfid_uid ?? "").toLowerCase().includes(q)
-      );
-    });
-  }, [members, search]);
+    return members
+      .filter((member) => {
+        const matchesSearch = !q || (
+          member.full_name.toLowerCase().includes(q) ||
+          member.reg_no.toLowerCase().includes(q) ||
+          member.role.toLowerCase().includes(q) ||
+          (member.department ?? "").toLowerCase().includes(q) ||
+          (member.section ?? "").toLowerCase().includes(q) ||
+          (member.rfid_uid ?? "").toLowerCase().includes(q)
+        );
+        return (
+          matchesSearch &&
+          (roleFilter === "all" || member.role === roleFilter) &&
+          (rfidFilter === "all" ||
+            (rfidFilter === "assigned" ? Boolean(member.rfid_uid) : !member.rfid_uid))
+        );
+      })
+      .sort((left, right) => {
+        if (sort === "name") return left.full_name.localeCompare(right.full_name);
+        if (sort === "registration") return left.reg_no.localeCompare(right.reg_no);
+        if (sort === "activity") {
+          return (
+            (memberActivity[right.id]?.entries ?? 0) -
+            (memberActivity[left.id]?.entries ?? 0)
+          );
+        }
+        return Date.parse(right.created_at) - Date.parse(left.created_at);
+      });
+  }, [members, search, roleFilter, rfidFilter, sort, memberActivity]);
+
+  const pageCount = Math.max(1, Math.ceil(filteredMembers.length / PAGE_SIZE));
+  const visibleMembers = filteredMembers.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   return (
-    <main className="flex-1 p-4 sm:p-6 lg:p-10">
-      <div className="max-w-6xl mx-auto space-y-8">
-        <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-zinc-200 dark:border-zinc-800 pb-5">
+    <main className="flex-1 p-4 sm:p-6 lg:p-8">
+      <div className="mx-auto max-w-[1440px] space-y-6">
+        <header className="flex flex-col gap-3 border-b border-[var(--ds-border)] pb-5 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
-              Manage Lab Members
-            </h1>
-            <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              Enroll students and staff, manage their details, and bind RFID cards remotely
+            <p className="text-sm text-[var(--ds-text-secondary)]">
+              Directory, access and RFID enrollment for lab members.
             </p>
           </div>
-          <span className="self-start sm:self-auto px-3 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-600 dark:text-zinc-300 whitespace-nowrap">
-            {members.length} Total Registered
+          <span className="text-xs text-[var(--ds-text-muted)]">
+            {members.length} registered · {members.filter((member) => member.is_active).length} active
           </span>
         </header>
 
-        {/* Add Member + Trigger Pi Scan Form */}
         <form
           onSubmit={handleCreateAndScan}
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 p-4 sm:p-6 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/50 shadow-xs"
+          className="grid grid-cols-1 gap-4 rounded-lg border border-[var(--ds-border)] bg-[var(--ds-surface)] p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-3"
         >
+          <div className="sm:col-span-2 lg:col-span-3">
+            <h2 className="text-sm font-semibold text-[var(--ds-text)]">Enroll a member</h2>
+            <p className="mt-1 text-xs text-[var(--ds-text-muted)]">
+              Saving a member starts a 60-second RFID card enrollment session.
+            </p>
+          </div>
           <select
             aria-label="Member type"
             value={role}
@@ -462,6 +694,7 @@ export default function MembersPage() {
           </select>
           <input
             required
+            aria-label="Full name"
             placeholder="Full Name (e.g. Harshil Malhotra)"
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
@@ -469,6 +702,7 @@ export default function MembersPage() {
           />
           <input
             required
+            aria-label="Registration or employee ID"
             placeholder="Reg / Employee ID (e.g. RA2311003010001)"
             value={regNo}
             onChange={(e) => setRegNo(e.target.value)}
@@ -477,6 +711,7 @@ export default function MembersPage() {
           <input
             required
             type="email"
+            aria-label="SRMIST email"
             pattern="[^@]+@[sS][rR][mM][iI][sS][tT][.]edu[.]in"
             title="Use an @srmist.edu.in email address"
             placeholder="name@srmist.edu.in"
@@ -487,6 +722,7 @@ export default function MembersPage() {
           <input
             required
             type="tel"
+            aria-label="Phone number"
             placeholder="Phone Number"
             value={phone}
             onChange={(e) => setPhone(removeIndiaCountryCode(e.target.value))}
@@ -496,12 +732,13 @@ export default function MembersPage() {
             <>
               <input
                 required
+                aria-label="Student section"
                 placeholder="Section"
                 value={section}
                 onChange={(e) => setSection(e.target.value)}
                 className={FIELD_CLASS}
               />
-              <div className="flex items-center rounded-lg border border-zinc-200 px-3 py-2 text-sm text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
+              <div className="flex items-center rounded-md border border-[var(--ds-border)] px-3 py-2 text-sm text-[var(--ds-text-secondary)]">
                 Year of study: {regNo ? formatStudentYear(regNo) : "Enter a registration number"}
               </div>
             </>
@@ -523,7 +760,7 @@ export default function MembersPage() {
           <div className="flex justify-end items-center sm:col-span-2 lg:col-span-1">
             <button
               type="submit"
-              className="w-full py-2.5 sm:py-2 px-4 rounded-lg bg-amber-500 hover:bg-amber-400 text-zinc-950 font-semibold text-sm transition"
+              className="ds-button ds-button-primary w-full"
             >
               Save &amp; Scan Card on Pi
             </button>
@@ -531,29 +768,19 @@ export default function MembersPage() {
         </form>
 
         {editingMember && editDraft && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/70 p-4">
+          <Dialog
+            open
+            title="Edit member"
+            description={`${editingMember.reg_no} · Created ${formatISTDateTime(editingMember.created_at)}`}
+            onClose={() => { setEditingMember(null); setEditDraft(null); }}
+            className="max-w-3xl"
+          >
             <form
               onSubmit={saveMemberEdit}
-              className="my-auto max-h-[90vh] w-full max-w-3xl space-y-4 overflow-y-auto rounded-2xl border border-zinc-200 bg-white p-5 shadow-2xl dark:border-zinc-700 dark:bg-zinc-900 sm:p-7"
+              className="space-y-4"
             >
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <h2 className="text-xl font-semibold text-zinc-900 dark:text-zinc-100">Edit member</h2>
-                  <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                    Member ID: <span className="font-mono">{editingMember.id}</span> · Created {new Date(editingMember.created_at).toLocaleString()}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => { setEditingMember(null); setEditDraft(null); }}
-                  aria-label="Close member editor"
-                  className="rounded px-2 py-1 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                >
-                  Close
-                </button>
-              </div>
               <div className="grid gap-3 sm:grid-cols-2">
-                <label className="space-y-1 text-xs text-zinc-600 dark:text-zinc-400">
+                <label className="ds-label space-y-1">
                   Member type
                   <select value={editDraft.role} onChange={(e) => changeEdit("role", e.target.value as MemberRole)} className={FIELD_CLASS}>
                     <option value="student">Student</option>
@@ -561,27 +788,27 @@ export default function MembersPage() {
                     <option value="admin">Admin</option>
                   </select>
                 </label>
-                <label className="space-y-1 text-xs text-zinc-600 dark:text-zinc-400">
+                <label className="ds-label space-y-1">
                   Full name
                   <input required value={editDraft.full_name} onChange={(e) => changeEdit("full_name", e.target.value)} className={FIELD_CLASS} />
                 </label>
-                <label className="space-y-1 text-xs text-zinc-600 dark:text-zinc-400">
+                <label className="ds-label space-y-1">
                   Registration / employee ID
                   <input required value={editDraft.reg_no} onChange={(e) => changeEdit("reg_no", e.target.value)} className={FIELD_CLASS} />
                 </label>
-                <label className="space-y-1 text-xs text-zinc-600 dark:text-zinc-400">
+                <label className="ds-label space-y-1">
                   SRMIST email
                   <input required type="email" value={editDraft.email} onChange={(e) => changeEdit("email", e.target.value)} className={FIELD_CLASS} />
                 </label>
-                <label className="space-y-1 text-xs text-zinc-600 dark:text-zinc-400">
+                <label className="ds-label space-y-1">
                   Phone
                   <input type="tel" value={editDraft.phone} onChange={(e) => changeEdit("phone", e.target.value)} className={FIELD_CLASS} />
                 </label>
-                <label className="space-y-1 text-xs text-zinc-600 dark:text-zinc-400">
+                <label className="ds-label space-y-1">
                   RFID UID
                   <input value={editDraft.rfid_uid} onChange={(e) => changeEdit("rfid_uid", e.target.value)} className={FIELD_CLASS} />
                 </label>
-                <label className="space-y-1 text-xs text-zinc-600 dark:text-zinc-400">
+                <label className="ds-label space-y-1">
                   Department
                   <select required value={editDraft.department} onChange={(e) => changeEdit("department", e.target.value)} className={FIELD_CLASS}>
                     <option value="">Select department</option>
@@ -598,27 +825,27 @@ export default function MembersPage() {
                       Section
                       <input required value={editDraft.section} onChange={(e) => changeEdit("section", e.target.value)} className={FIELD_CLASS} />
                     </label>
-                    <p className="self-end pb-2 text-sm text-zinc-600 dark:text-zinc-400">
+                    <p className="self-end pb-2 text-sm text-[var(--ds-text-secondary)]">
                       Year of study: {formatStudentYear(editDraft.reg_no)}
                     </p>
                   </>
                 )}
-                <label className="flex items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300">
+                <label className="flex items-center gap-2 text-sm text-[var(--ds-text-secondary)]">
                   <input type="checkbox" checked={editDraft.is_active} onChange={(e) => changeEdit("is_active", e.target.checked)} />
                   Active access
                 </label>
               </div>
-              {editError && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{editError}</p>}
-              <div className="flex justify-end gap-2">
-                <button type="button" onClick={() => { setEditingMember(null); setEditDraft(null); }} className="rounded-lg border border-zinc-300 px-4 py-2 text-sm dark:border-zinc-700">
+              {editError && <p role="alert" className="text-sm text-[var(--ds-error)]">{editError}</p>}
+              <div className="flex justify-end gap-2 border-t border-[var(--ds-border)] pt-4">
+                <Button type="button" onClick={() => { setEditingMember(null); setEditDraft(null); }}>
                   Cancel
-                </button>
-                <button type="submit" disabled={savingEdit} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-60">
+                </Button>
+                <Button type="submit" variant="primary" disabled={savingEdit}>
                   {savingEdit ? "Saving…" : "Save changes"}
-                </button>
+                </Button>
               </div>
             </form>
-          </div>
+          </Dialog>
         )}
 
         {emailNotice && (
@@ -632,8 +859,16 @@ export default function MembersPage() {
 
         {/* Live Scan Status Modal */}
         {scanStatus !== "idle" && (
-          <div className="fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50">
-            <div className="max-w-md w-full rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 p-6 space-y-4 text-center shadow-2xl">
+          <Dialog
+            open
+            title="RFID card enrollment"
+            onClose={() => {
+              setScanStatus("idle");
+              activeScanCancellation.current?.();
+            }}
+            className="max-w-md"
+          >
+            <div className="space-y-4 text-center">
               {scanStatus === "waiting" && (
                 <>
                   <div className="w-12 h-12 mx-auto rounded-full bg-amber-500/20 border-2 border-amber-400 animate-pulse" />
@@ -689,49 +924,96 @@ export default function MembersPage() {
                 </>
               )}
 
-              <button
-                type="button"
+              <Button
+                className="w-full"
                 onClick={() => {
                   setScanStatus("idle");
                   activeScanCancellation.current?.();
                 }}
-                className="w-full py-2 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-sm font-medium text-zinc-900 dark:text-zinc-100 transition"
               >
                 Close
-              </button>
+              </Button>
             </div>
-          </div>
+          </Dialog>
         )}
 
-        {/* Search, Export & Members Table */}
-        <div className="space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div className="relative w-full sm:max-w-md">
-              <svg
-                className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-              >
-                <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
-              </svg>
+        {accessError && (
+          <ErrorState title="Member access could not be updated" description={accessError} />
+        )}
+        {membersError && (
+          <ErrorState title="Member directory could not be refreshed" description={membersError} />
+        )}
+
+        <section className="space-y-4">
+          <div className="grid gap-3 rounded-lg border border-[var(--ds-border)] bg-[var(--ds-surface)] p-4 sm:grid-cols-2 xl:grid-cols-4">
+            <label className="relative sm:col-span-2 xl:col-span-1">
+              <span className="sr-only">Search member, registration ID, or RFID UID</span>
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ds-text-muted)]" aria-hidden="true" />
               <input
                 type="search"
-                aria-label="Search members"
-                placeholder="Search by name, registration number, department, section, or RFID UID..."
+                placeholder="Name, registration ID, RFID UID"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="w-full bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-800 rounded-lg pl-9 pr-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setPage(1);
+                }}
+                className="ds-control pl-9"
               />
-            </div>
-
-            <div className="flex items-center justify-between sm:justify-end gap-3">
-              <span className="text-xs text-zinc-500 dark:text-zinc-400 whitespace-nowrap">
+            </label>
+            <label>
+              <span className="sr-only">Filter members by role</span>
+              <select
+                value={roleFilter}
+                onChange={(event) => {
+                  setRoleFilter(event.target.value as RoleFilter);
+                  setPage(1);
+                }}
+                className="ds-control"
+              >
+                <option value="all">All roles</option>
+                <option value="student">Student</option>
+                <option value="faculty">Faculty</option>
+                <option value="admin">Admin</option>
+              </select>
+            </label>
+            <label>
+              <span className="sr-only">Filter by RFID assignment</span>
+              <select
+                value={rfidFilter}
+                onChange={(event) => {
+                  setRfidFilter(event.target.value as RfidFilter);
+                  setPage(1);
+                }}
+                className="ds-control"
+              >
+                <option value="all">All RFID states</option>
+                <option value="assigned">Card assigned</option>
+                <option value="unassigned">Card unassigned</option>
+              </select>
+            </label>
+            <label className="relative">
+              <span className="sr-only">Sort member directory</span>
+              <ArrowUpDown className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ds-text-muted)]" aria-hidden="true" />
+              <select
+                value={sort}
+                onChange={(event) => {
+                  setSort(event.target.value as SortOption);
+                  setPage(1);
+                }}
+                className="ds-control pl-8"
+              >
+                <option value="recent">Recently added</option>
+                <option value="name">Name</option>
+                <option value="registration">Registration ID</option>
+                <option value="activity">Most attendance activity</option>
+              </select>
+            </label>
+            <div className="flex items-center justify-between gap-3 border-t border-[var(--ds-border)] pt-3 sm:col-span-2 xl:col-span-4">
+              <p className="text-xs text-[var(--ds-text-muted)]" aria-live="polite">
                 {filteredMembers.length} of {members.length} members
-              </span>
-              <button
-                type="button"
+              </p>
+              <Button
+                variant="primary"
                 onClick={() =>
                   exportMembersCsv(
                     filteredMembers,
@@ -739,128 +1021,234 @@ export default function MembersPage() {
                   )
                 }
                 disabled={loading || filteredMembers.length === 0}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-medium transition disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
               >
-                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                </svg>
+                <ArrowDownToLine className="h-4 w-4" />
                 Export CSV
-              </button>
+              </Button>
             </div>
           </div>
 
-          <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/50 overflow-x-auto shadow-xs">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-zinc-100/80 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border-b border-zinc-200 dark:border-zinc-800">
-                <tr>
-                  <th className="py-3 px-4 whitespace-nowrap font-semibold">Name</th>
-                  <th className="py-3 px-4 whitespace-nowrap font-semibold">Reg / ID No</th>
-                  <th className="py-3 px-4 whitespace-nowrap font-semibold">Type</th>
-                  <th className="py-3 px-4 whitespace-nowrap font-semibold">Email</th>
-                  <th className="py-3 px-4 whitespace-nowrap font-semibold">Phone</th>
-                  <th className="py-3 px-4 whitespace-nowrap font-semibold">Section</th>
-                  <th className="py-3 px-4 whitespace-nowrap font-semibold">Department</th>
-                  <th className="py-3 px-4 whitespace-nowrap font-semibold">Year</th>
-                  <th className="py-3 px-4 whitespace-nowrap font-semibold">RFID UID</th>
-                  <th className="py-3 px-4 whitespace-nowrap font-semibold">Access</th>
-                  <th className="py-3 px-4 whitespace-nowrap font-semibold text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
-                {loading ? (
+          <Card className="overflow-hidden p-0">
+            <div className="overflow-x-auto">
+              <table className="ds-table min-w-[980px]">
+                <thead>
                   <tr>
-                    <td colSpan={11} className="py-8 text-center text-zinc-500">
-                      Loading members...
-                    </td>
+                    <th>Name</th>
+                    <th>Registration ID</th>
+                    <th>Role</th>
+                    <th>RFID status</th>
+                    <th>Attendance activity · 30 days</th>
+                    <th>Access</th>
+                    <th>Actions</th>
                   </tr>
-                ) : filteredMembers.length === 0 ? (
-                  <tr>
-                    <td colSpan={11} className="py-8 text-center text-zinc-500">
-                      {members.length === 0
-                        ? "No members registered yet."
-                        : "No members match your search."}
-                    </td>
-                  </tr>
+                </thead>
+                <tbody>
+                  {loading ? (
+                    Array.from({ length: 6 }, (_, index) => (
+                      <tr key={index}>
+                        <td colSpan={7}><Skeleton className="h-5 w-full" /></td>
+                      </tr>
+                    ))
+                  ) : membersError && members.length === 0 ? (
+                    <tr><td colSpan={7} className="py-8 text-center text-[var(--ds-text-muted)]">Member directory is unavailable.</td></tr>
+                  ) : filteredMembers.length === 0 ? (
+                    <tr><td colSpan={7} className="py-8 text-center text-[var(--ds-text-muted)]">
+                      {members.length === 0 ? "No members registered yet." : "No members match these filters."}
+                    </td></tr>
+                  ) : (
+                    visibleMembers.map((member) => {
+                      const activity = memberActivity[member.id];
+                      return (
+                        <tr key={member.id}>
+                          <td>
+                            <button
+                              type="button"
+                              onClick={() => openMemberDetails(member)}
+                              className="text-left font-medium text-[var(--ds-text)] hover:text-[var(--ds-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ds-accent)]"
+                            >
+                              {member.full_name}
+                            </button>
+                            <p className="mt-1 text-[11px] text-[var(--ds-text-muted)]">
+                              {member.department}{member.section ? ` · ${member.section}` : ""}
+                            </p>
+                          </td>
+                          <td className="font-mono text-xs">{member.reg_no}</td>
+                          <td className="capitalize">{member.role}</td>
+                          <td>
+                            <Badge variant={member.rfid_uid ? "success" : "warning"}>
+                              {member.rfid_uid ? "Assigned" : "Unassigned"}
+                            </Badge>
+                          </td>
+                          <td>
+                            {activityLoading ? (
+                              <span className="text-xs text-[var(--ds-text-muted)]">Loading…</span>
+                            ) : activityError ? (
+                              <span className="text-xs text-[var(--ds-error)]" title={activityError}>Unavailable</span>
+                            ) : (
+                              <div>
+                                <span className="tabular-nums">{activity?.entries ?? 0} entries</span>
+                                <p className="mt-1 text-[11px] text-[var(--ds-text-muted)]">
+                                  Last: {activity?.lastEntryAt ? formatISTDateTime(activity.lastEntryAt) : "No recent visit"}
+                                </p>
+                              </div>
+                            )}
+                          </td>
+                          <td>
+                            <Badge variant={member.is_active ? "success" : "neutral"}>
+                              {member.is_active ? "Active" : "Revoked"}
+                            </Badge>
+                          </td>
+                          <td>
+                            <div className="flex items-center gap-1.5">
+                              <Button size="sm" onClick={() => openMemberDetails(member)}>View</Button>
+                              <Button size="sm" onClick={() => startEditing(member)}>Edit</Button>
+                              <Button size="sm" onClick={() => triggerPiScan(member)}>
+                                {member.rfid_uid ? "Re-scan" : "Scan"}
+                              </Button>
+                              {member.is_active ? (
+                                <Button
+                                  size="sm"
+                                  variant="danger"
+                                  onClick={() => {
+                                    setAccessError("");
+                                    setConfirmingMember(member);
+                                  }}
+                                >
+                                  Revoke
+                                </Button>
+                              ) : (
+                                <Button size="sm" onClick={() => { void toggleActive(member); }}>
+                                  Enable
+                                </Button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+
+          {!loading && filteredMembers.length > 0 && (
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs text-[var(--ds-text-muted)]" aria-live="polite">
+                Showing {Math.min((page - 1) * PAGE_SIZE + 1, filteredMembers.length)}–
+                {Math.min(page * PAGE_SIZE, filteredMembers.length)} of {filteredMembers.length} members
+              </p>
+              <div className="flex items-center justify-end gap-2">
+                <Button size="sm" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={page <= 1}>
+                  Previous
+                </Button>
+                <span className="min-w-20 text-center text-xs text-[var(--ds-text-muted)]" aria-live="polite">
+                  Page {page} of {pageCount}
+                </span>
+                <Button size="sm" onClick={() => setPage((current) => Math.min(pageCount, current + 1))} disabled={page >= pageCount}>
+                  Next
+                </Button>
+              </div>
+            </div>
+          )}
+        </section>
+
+        <Dialog
+          open={selectedMember !== null}
+          title="Member details"
+          description={selectedMember ? `${selectedMember.full_name} · ${selectedMember.reg_no}` : undefined}
+          onClose={() => setSelectedMember(null)}
+          className="max-w-3xl"
+        >
+          {selectedMember && (
+            <div className="space-y-5">
+              <section>
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--ds-text-muted)]">
+                  Profile
+                </h3>
+                <dl className="grid gap-x-6 gap-y-3 rounded-md border border-[var(--ds-border)] bg-[var(--ds-bg-subtle)] p-3 text-xs sm:grid-cols-2">
+                  <div><dt className="text-[var(--ds-text-muted)]">Role</dt><dd className="mt-1 capitalize text-[var(--ds-text)]">{selectedMember.role}</dd></div>
+                  <div><dt className="text-[var(--ds-text-muted)]">Access</dt><dd className="mt-1 text-[var(--ds-text)]">{selectedMember.is_active ? "Active" : "Revoked"}</dd></div>
+                  <div><dt className="text-[var(--ds-text-muted)]">Department / section</dt><dd className="mt-1 text-[var(--ds-text)]">{selectedMember.department}{selectedMember.section ? ` · ${selectedMember.section}` : ""}</dd></div>
+                  <div><dt className="text-[var(--ds-text-muted)]">RFID card</dt><dd className="mt-1 font-mono text-[var(--ds-text)]">{maskRfidUid(selectedMember.rfid_uid)}</dd></div>
+                  <div><dt className="text-[var(--ds-text-muted)]">Email</dt><dd className="mt-1 break-all text-[var(--ds-text)]">{selectedMember.email || "Not provided"}</dd></div>
+                  <div><dt className="text-[var(--ds-text-muted)]">Phone</dt><dd className="mt-1 text-[var(--ds-text)]">{selectedMember.phone || "Not provided"}</dd></div>
+                </dl>
+              </section>
+
+              <section>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-[var(--ds-text-muted)]">
+                    Attendance history
+                  </h3>
+                  <span className="text-xs text-[var(--ds-text-muted)]">
+                    {activityLoading
+                      ? "Loading recent activity…"
+                      : activityError
+                        ? "Recent activity unavailable"
+                        : `${memberActivity[selectedMember.id]?.entries ?? 0} valid entries in the last 30 days`}
+                  </span>
+                </div>
+                {historyLoading ? (
+                  <div className="space-y-2"><Skeleton className="h-8 w-full" /><Skeleton className="h-8 w-full" /></div>
+                ) : historyError ? (
+                  <ErrorState title="Attendance history unavailable" description={historyError} className="min-h-24" />
+                ) : attendanceHistory.length === 0 ? (
+                  <EmptyState title="No attendance history" description="No paired attendance sessions were found for this member." />
                 ) : (
-                  filteredMembers.map((m) => (
-                    <tr
-                      key={m.id}
-                      className="hover:bg-zinc-50 dark:hover:bg-zinc-900/80 transition-colors"
-                    >
-                      <td className="py-3 px-4 font-medium text-zinc-900 dark:text-zinc-100 whitespace-nowrap">
-                        {m.full_name}
-                      </td>
-                      <td className="py-3 px-4 text-zinc-700 dark:text-zinc-300 whitespace-nowrap">
-                        {m.reg_no}
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <span className="capitalize">{m.role}</span>
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap text-zinc-700 dark:text-zinc-300">
-                        {m.email || "—"}
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap text-zinc-700 dark:text-zinc-300">
-                        {m.phone || "—"}
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap text-zinc-700 dark:text-zinc-300">
-                        {m.section || "—"}
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap text-zinc-700 dark:text-zinc-300">
-                        {m.department || "—"}
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap text-zinc-700 dark:text-zinc-300">
-                        {m.role === "student" ? formatStudentYear(m.reg_no) : "—"}
-                      </td>
-                      <td className="py-3 px-4 font-mono text-xs text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
-                        {m.rfid_uid || (
-                          <span className="text-amber-600 dark:text-amber-400">Unassigned</span>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <span
-                          className={`px-2 py-0.5 rounded text-xs font-medium ${
-                            m.is_active
-                              ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-                              : "bg-red-500/10 text-red-700 dark:text-red-400"
-                          }`}
-                        >
-                          {m.is_active ? "Active" : "Revoked"}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-right space-x-2 whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => startEditing(m)}
-                          className="px-3 py-1 rounded bg-sky-500/10 text-sky-700 dark:text-sky-300 hover:bg-sky-500/20 text-xs font-medium transition"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => triggerPiScan(m)}
-                          className="px-3 py-1 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25 text-xs font-medium transition"
-                        >
-                          {m.rfid_uid ? "Re-Scan Card" : "Scan Card"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => toggleActive(m)}
-                          className={`px-3 py-1 rounded text-xs font-medium transition ${
-                            m.is_active
-                              ? "bg-red-500/10 text-red-700 dark:text-red-300 hover:bg-red-500/20"
-                              : "bg-zinc-200 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-300 dark:hover:bg-zinc-700"
-                          }`}
-                        >
-                          {m.is_active ? "Revoke" : "Enable"}
-                        </button>
-                      </td>
-                    </tr>
-                  ))
+                  <div className="overflow-x-auto rounded-md border border-[var(--ds-border)]">
+                    <table className="ds-table min-w-[620px]">
+                      <thead><tr><th>Date</th><th>Entry</th><th>Exit</th><th>Duration</th><th>Status</th></tr></thead>
+                      <tbody>
+                        {attendanceHistory.map((session) => (
+                          <tr key={session.session_id}>
+                            <td className="font-mono text-xs">{session.attendance_date}</td>
+                            <td className="font-mono text-xs">{formatISTDateTime(session.check_in_at) || "—"}</td>
+                            <td className="font-mono text-xs">{formatISTDateTime(session.check_out_at) || "—"}</td>
+                            <td>{session.session_status === "COMPLETED" && isValidMemberVisit({
+                              member_id: session.member_id,
+                              session_status: session.session_status,
+                              check_in_at: session.check_in_at,
+                              check_out_at: session.check_out_at,
+                              duration_minutes: session.duration_minutes,
+                            }) ? formatDuration(session.duration_minutes) : "—"}</td>
+                            <td><Badge variant={session.session_status === "COMPLETED" ? "neutral" : "warning"}>{session.session_status.toLowerCase().replace("_", " ")}</Badge></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+              </section>
+
+              <div className="flex flex-wrap justify-end gap-2 border-t border-[var(--ds-border)] pt-4">
+                <Button onClick={() => { setSelectedMember(null); startEditing(selectedMember); }}>Edit member</Button>
+                <Button variant="primary" onClick={() => { setSelectedMember(null); void triggerPiScan(selectedMember); }}>
+                  <UserRound className="h-4 w-4" />
+                  {selectedMember.rfid_uid ? "Re-scan card" : "Enroll RFID"}
+                </Button>
+              </div>
+            </div>
+          )}
+        </Dialog>
+
+        <ConfirmDialog
+          open={confirmingMember !== null}
+          title="Revoke member access?"
+          description={
+            confirmingMember
+              ? `This disables RFID access for ${confirmingMember.full_name}. You can re-enable access later.`
+              : "This disables RFID access for this member."
+          }
+          confirmLabel={updatingAccess ? "Revoking…" : "Revoke access"}
+          destructive
+          onConfirm={() => {
+            if (confirmingMember) void toggleActive(confirmingMember);
+          }}
+          onCancel={() => {
+            if (!updatingAccess) setConfirmingMember(null);
+          }}
+        />
       </div>
     </main>
   );

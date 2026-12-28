@@ -19,6 +19,7 @@ import {
   exportSessionsCsv,
   sessionStatusLabel,
 } from "@/lib/export";
+import { ReportsAnalytics } from "./ReportsAnalytics";
 
 type DatasetType = "sessions" | "raw" | "members";
 type DateMode = "single" | "range";
@@ -185,6 +186,9 @@ export default function ExportPage() {
     }) => {
       if (res.error) {
         setError(res.error);
+        setSessions([]);
+        setRawLogs([]);
+        setMembers([]);
       } else {
         setError(null);
       }
@@ -221,8 +225,12 @@ export default function ExportPage() {
       filterMembersByDate,
       roleFilter,
     }).then((res) => {
+      if (!cancelled) applyResult(res);
+    }).catch((loadError: unknown) => {
       if (!cancelled) {
-        applyResult(res);
+        applyResult({
+          error: loadError instanceof Error ? loadError.message : "Could not load export data.",
+        });
       }
     });
 
@@ -292,7 +300,7 @@ export default function ExportPage() {
   }, [dataset, dateMode, singleDate, startDate, endDate, filterMembersByDate, todayIST]);
 
   function handleDownload() {
-    if (loading || isInvalidRange || recordCount === 0) return;
+    if (loading || Boolean(error) || isInvalidRange || recordCount === 0) return;
     if (dataset === "sessions") {
       exportSessionsCsv(sessions, filename, format);
     } else if (dataset === "raw") {
@@ -316,7 +324,7 @@ export default function ExportPage() {
 
   async function handleEmailExport(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (loading || isInvalidRange || recordCount === 0) return;
+    if (loading || Boolean(error) || isInvalidRange || recordCount === 0) return;
 
     setSendingEmail(true);
     setEmailResult(null);
@@ -354,32 +362,45 @@ export default function ExportPage() {
   async function handleRefresh() {
     if (!isDateReady || isInvalidRange) return;
     setLoading(true);
-    const res = await fetchExportData({
-      dataset,
-      dateMode,
-      singleDate,
-      startDate,
-      endDate,
-      filterMembersByDate,
-      roleFilter,
-    });
-    applyResult(res);
+    setError(null);
+    try {
+      const res = await fetchExportData({
+        dataset,
+        dateMode,
+        singleDate,
+        startDate,
+        endDate,
+        filterMembersByDate,
+        roleFilter,
+      });
+      applyResult(res);
+    } catch (loadError: unknown) {
+      applyResult({
+        error: loadError instanceof Error ? loadError.message : "Could not refresh export data.",
+      });
+    }
   }
 
   return (
-    <main className="flex-1 p-4 sm:p-6 lg:p-10">
-      <div className="max-w-5xl mx-auto space-y-6">
-        <header className="border-b border-zinc-200 dark:border-zinc-800 pb-5">
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
-            Export Reports
-          </h1>
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            Download IST-aligned attendance sessions, raw RFID scans, or member rosters
+    <main className="flex-1 p-4 sm:p-6 lg:p-8">
+      <div className="mx-auto max-w-[1440px] space-y-7">
+        <header className="border-b border-[var(--ds-border)] pb-5">
+          <p className="text-sm text-[var(--ds-text-secondary)]">
+            Attendance trends, anomaly review, member history and export delivery.
           </p>
         </header>
 
+        <ReportsAnalytics />
+
+        <section>
+          <h2 className="ds-heading text-lg">Exports &amp; email delivery</h2>
+          <p className="mt-1 text-sm text-[var(--ds-text-secondary)]">
+            Download or email the existing attendance, scanner-event and member datasets.
+          </p>
+        </section>
+
         {/* Export Configuration Card */}
-        <section className="rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/50 p-4 sm:p-6 space-y-6 shadow-xs">
+        <section className="space-y-6 rounded-lg border border-[var(--ds-border)] bg-[var(--ds-surface)] p-4 sm:p-6">
           {/* Dataset Selection */}
           <div className="space-y-2">
             <label className="block text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
@@ -621,7 +642,7 @@ export default function ExportPage() {
               <button
                 type="button"
                 onClick={handleDownload}
-                disabled={loading || isInvalidRange || recordCount === 0}
+                disabled={loading || Boolean(error) || isInvalidRange || recordCount === 0}
                 className="inline-flex items-center justify-center gap-2 px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -673,7 +694,7 @@ export default function ExportPage() {
             </div>
             <button
               type="submit"
-              disabled={loading || isInvalidRange || recordCount === 0 || sendingEmail}
+              disabled={loading || Boolean(error) || isInvalidRange || recordCount === 0 || sendingEmail}
               className="px-5 py-2 rounded-lg bg-sky-700 hover:bg-sky-600 text-white text-sm font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {sendingEmail ? "Sending..." : "Send Excel by email"}

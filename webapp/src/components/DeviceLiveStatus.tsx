@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { DeviceStatus } from "@/lib/types";
 import { formatISTDateTime } from "@/lib/date";
+import { getDeviceConnectionState } from "@/lib/device-status";
 
 type StatusResponse = { status?: DeviceStatus; error?: string };
 
@@ -42,25 +43,37 @@ export function DeviceLiveStatus({ compact = false }: { compact?: boolean }) {
     };
   }, []);
 
-  if (!status) {
+  const connectionState = getDeviceConnectionState(status, Boolean(error));
+  if (!status || connectionState === "unavailable") {
     return (
       <p className="text-sm text-zinc-500 dark:text-zinc-400" aria-live="polite">
-        {error || "Checking device status…"}
+        {connectionState === "unavailable"
+          ? `Device status unavailable${error ? `: ${error}` : "."}`
+          : "Checking device status…"}
       </p>
     );
   }
 
-  const statusLabel = status.is_online ? "Online" : "Offline";
+  const statusLabel =
+    connectionState === "online"
+      ? "Online"
+      : connectionState === "offline"
+        ? "Offline"
+        : "Unknown";
+  const statusColor =
+    connectionState === "online"
+      ? "bg-emerald-500"
+      : connectionState === "offline"
+        ? "bg-red-500"
+        : "bg-amber-500";
   return (
     <div className={compact ? "flex flex-wrap items-center gap-x-3 gap-y-1 text-xs" : "space-y-3"}>
       <p className="flex items-center gap-2 text-sm font-medium text-zinc-800 dark:text-zinc-200">
         <span
-          className={`h-2.5 w-2.5 rounded-full ${
-            status.is_online ? "animate-pulse bg-emerald-500" : "bg-red-500"
-          }`}
+          className={`h-2.5 w-2.5 rounded-full ${connectionState === "online" ? "animate-pulse " : ""}${statusColor}`}
           aria-hidden="true"
         />
-        Device {statusLabel}
+        {connectionState === "unknown" ? "Device status unknown" : `Device ${statusLabel}`}
         {compact && status.last_seen_at && (
           <span className="font-normal text-zinc-500 dark:text-zinc-400">
             · Seen {formatISTDateTime(status.last_seen_at)} IST
@@ -68,6 +81,17 @@ export function DeviceLiveStatus({ compact = false }: { compact?: boolean }) {
         )}
       </p>
       {!compact && (
+        <>
+        {connectionState === "offline" && (
+          <p className="rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300" role="status">
+            The last heartbeat is stale. Live device information may be delayed.
+          </p>
+        )}
+        {connectionState === "unknown" && (
+          <p className="rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300" role="status">
+            No valid heartbeat is available, so the connection state is unknown.
+          </p>
+        )}
         <dl className="grid gap-3 text-sm sm:grid-cols-2">
           <div>
             <dt className="text-xs text-zinc-500 dark:text-zinc-400">Last heartbeat</dt>
@@ -100,6 +124,7 @@ export function DeviceLiveStatus({ compact = false }: { compact?: boolean }) {
             </dd>
           </div>
         </dl>
+        </>
       )}
     </div>
   );

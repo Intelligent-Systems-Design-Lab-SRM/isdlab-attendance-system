@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -24,6 +24,7 @@ import { IsdLabLogo } from "@/components/IsdLabLogo";
 import { Footer } from "@/components/Footer";
 import { useTheme } from "@/components/ThemeProvider";
 import type { DeviceStatus } from "@/lib/types";
+import { getDeviceConnectionState } from "@/lib/device-status";
 
 type NavItem = {
   href: string;
@@ -74,6 +75,14 @@ const PAGE_CONFIG: Record<
     breadcrumbs: [{ label: "Workspace" }, { label: "Scanner Activity" }],
   },
   "/devices": { title: "Devices", breadcrumbs: [{ label: "Management" }, { label: "Devices" }] },
+  "/devices/attendance-pi": {
+    title: "Device Details",
+    breadcrumbs: [
+      { label: "Management" },
+      { label: "Devices", href: "/devices" },
+      { label: "Attendance Pi" },
+    ],
+  },
   "/export": {
     title: "Reports & Analytics",
     breadcrumbs: [{ label: "Management" }, { label: "Reports & Analytics" }],
@@ -114,20 +123,23 @@ function DeviceIndicator({ collapsed = false }: { collapsed?: boolean }) {
     };
   }, []);
 
-  const label = status
-    ? status.is_online
-      ? "Device online"
-      : "Device offline"
-    : unavailable
-      ? "Status unavailable"
-      : "Checking device";
-  const dotClass = status
-    ? status.is_online
-      ? "bg-emerald-500"
-      : "bg-red-500"
-    : unavailable
-      ? "bg-amber-500"
-      : "bg-zinc-500";
+  const connectionState = getDeviceConnectionState(status, unavailable);
+  const label = connectionState === "online"
+    ? "Device online"
+    : connectionState === "offline"
+      ? "Device offline"
+      : connectionState === "unavailable"
+        ? "Status unavailable"
+        : status
+          ? "Device status unknown"
+          : "Checking device";
+  const dotClass = connectionState === "online"
+    ? "bg-emerald-500"
+    : connectionState === "offline"
+      ? "bg-red-500"
+      : connectionState === "unavailable" || connectionState === "unknown"
+        ? "bg-amber-500"
+        : "bg-zinc-500";
 
   return (
     <div
@@ -197,7 +209,9 @@ function SidebarContent({
             )}
             <div className="space-y-1">
               {section.items.map((item) => {
-                const isActive = pathname === item.href;
+                const isActive =
+                  pathname === item.href ||
+                  (item.href === "/devices" && pathname.startsWith("/devices/"));
                 const Icon = item.icon;
                 return (
                   <Link
@@ -275,14 +289,50 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const mobileMenuButtonRef = useRef<HTMLButtonElement>(null);
+  const mobileDialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!mobileOpen) return;
+    const menuButton = mobileMenuButtonRef.current;
+    const previouslyFocused = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    const focusableSelector =
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const focusable = () =>
+      Array.from(
+        mobileDialogRef.current?.querySelectorAll<HTMLElement>(focusableSelector) ?? []
+      ).filter((element) => element.getClientRects().length > 0);
+    focusable()[0]?.focus();
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMobileOpen(false);
+      if (event.key === "Escape") {
+        setMobileOpen(false);
+        return;
+      }
+      if (event.key !== "Tab" || !mobileDialogRef.current) return;
+
+      const currentFocusable = focusable();
+      if (currentFocusable.length === 0) {
+        event.preventDefault();
+        mobileDialogRef.current.focus();
+        return;
+      }
+      const first = currentFocusable[0];
+      const last = currentFocusable[currentFocusable.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !mobileDialogRef.current.contains(document.activeElement))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !mobileDialogRef.current.contains(document.activeElement))) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      (previouslyFocused ?? menuButton)?.focus();
+    };
   }, [mobileOpen]);
 
   const page = PAGE_CONFIG[pathname] ?? {
@@ -341,6 +391,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </button>
               <button
                 type="button"
+                ref={mobileMenuButtonRef}
                 onClick={() => setMobileOpen(true)}
                 className="flex h-9 w-9 items-center justify-center rounded-md border border-[var(--ds-border)] text-[var(--ds-text-secondary)] hover:bg-[var(--ds-surface-hover)] lg:hidden"
                 aria-label="Open navigation menu"
@@ -355,11 +406,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {mobileOpen && (
           <div
-            id="mobile-navigation"
             className="fixed inset-0 z-50 flex lg:hidden"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Mobile navigation"
           >
             <button
               type="button"
@@ -367,7 +414,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               onClick={() => setMobileOpen(false)}
               aria-label="Close navigation menu"
             />
-            <div className="relative h-full w-[272px] max-w-[85vw] shadow-2xl">
+            <div
+              ref={mobileDialogRef}
+              id="mobile-navigation"
+              className="relative h-full w-[272px] max-w-[85vw] shadow-2xl"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Mobile navigation"
+              tabIndex={-1}
+            >
               <button
                 type="button"
                 onClick={() => setMobileOpen(false)}
