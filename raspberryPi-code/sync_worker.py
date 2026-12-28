@@ -149,7 +149,7 @@ class SyncManager:
         if corrected:
             return (
                 f"Clock synchronized over HTTPS; corrected by {correction_seconds:.1f} "
-                "seconds and queued attendance timestamps for resynchronization."
+                "seconds and corrected unsynced attendance timestamps."
             )
         return (
             "HTTPS time check complete; the device clock is within "

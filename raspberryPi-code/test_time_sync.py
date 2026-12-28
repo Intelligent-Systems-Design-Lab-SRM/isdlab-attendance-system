@@ -64,7 +64,7 @@ class LocalClockCorrectionTests(unittest.TestCase):
                 )
             }
 
-    def test_clock_correction_shifts_and_requeues_all_attendance(self):
+    def test_clock_correction_shifts_only_unsynced_attendance(self):
         original_events = self.read_events()
         trusted_time = datetime.now(timezone.utc) + timedelta(seconds=30)
         trusted_monotonic = time.monotonic()
@@ -78,14 +78,17 @@ class LocalClockCorrectionTests(unittest.TestCase):
         self.assertAlmostEqual(correction, 30, delta=0.25)
         self.assertEqual(len(applied_times), 1)
         updated_events = self.read_events()
-        for event_id, (old_timestamp, _) in original_events.items():
-            new_timestamp, synced = updated_events[event_id]
-            actual_shift = (
-                datetime.fromisoformat(new_timestamp)
-                - datetime.fromisoformat(old_timestamp)
-            ).total_seconds()
-            self.assertAlmostEqual(actual_shift, correction, delta=0.01)
-            self.assertEqual(synced, 0)
+        synced_timestamp, synced = updated_events[self.synced_event]
+        self.assertEqual((synced_timestamp, synced), original_events[self.synced_event])
+
+        old_timestamp, _ = original_events[self.unsynced_event]
+        new_timestamp, synced = updated_events[self.unsynced_event]
+        actual_shift = (
+            datetime.fromisoformat(new_timestamp)
+            - datetime.fromisoformat(old_timestamp)
+        ).total_seconds()
+        self.assertAlmostEqual(actual_shift, correction, delta=0.01)
+        self.assertEqual(synced, 0)
 
     def test_small_time_difference_does_not_change_events(self):
         original_events = self.read_events()

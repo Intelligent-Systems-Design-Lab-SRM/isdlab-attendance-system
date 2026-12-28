@@ -27,6 +27,10 @@ type RoleFilter = "all" | MemberRole;
 const PREDEFINED_EXPORT_EMAILS = [
   "isdlab@srmist.edu.in",
   "sowmiyab@srmist.edu.in",
+  "poovamme@srmist.edu.in",
+  "idaserab@srmist.edu.in",
+  "aswathyc1@srmist.edu.in",
+  "vidhyalm1@srmist.edu.in",
   "sangeetn1@srmist.edu.in",
   "hm3673@srmist.edu.in",
 ];

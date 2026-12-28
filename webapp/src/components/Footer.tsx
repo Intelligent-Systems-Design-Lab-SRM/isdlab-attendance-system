@@ -1,6 +1,9 @@
 import { IsdLabLogo } from "@/components/IsdLabLogo";
 
 export function Footer() {
+  const commitId = process.env.VERCEL_GIT_COMMIT_SHA;
+  const deploymentId = process.env.VERCEL_DEPLOYMENT_ID;
+
   return (
     <footer className="border-t border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
       <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-5 px-5 py-8 text-center sm:flex-row sm:px-8 sm:text-left">
@@ -26,6 +29,17 @@ export function Footer() {
               Harshilmalhotra.in
             </a>
           </p>
+          {(commitId || deploymentId) && (
+            <p className="break-all font-mono text-[10px] text-zinc-400">
+              {commitId && (
+                <>
+                  Commit {commitId.slice(0, 7)}
+                  {deploymentId && " · "}
+                </>
+              )}
+              {deploymentId && <>Deployment {deploymentId}</>}
+            </p>
+          )}
         </div>
 
         <a

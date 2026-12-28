@@ -111,6 +111,17 @@ This migration:
 - Requires a department for every member.
 - Backfills existing blank department values to `Unassigned`.
 
+**Migration 3: Automatically check out members at lab closing**
+
+```text
+supabase/migrations/20261222000000_auto_checkout_at_lab_close.sql
+```
+
+This migration schedules a Supabase database job for 5:00 PM India Standard
+Time each day. It records an `OUT` attendance event at 5:00 PM for each member
+whose latest attendance event that day is `IN`. The event is stored in
+`attendance_logs` and appears in the existing paired-session reports.
+
 Update these records to their actual departments through Manage Members.
 
 > Preserve the existing attendance tables and views, including `members`, `attendance_logs`, `paired_attendance_sessions` and `enrollment_sessions`.
@@ -449,11 +460,12 @@ The dashboard can request the Raspberry Pi to synchronize its clock using HTTPS
 time headers. The daemon also checks the time at startup and retries when the
 network is unavailable.
 
-If the clock is corrected, locally queued attendance timestamps are shifted by
-the same amount and uploaded again so previously synchronized records are
-corrected in Supabase too. HTTPS sources require a valid TLS certificate chain;
-if the clock is far enough out that certificate validation fails, bootstrap the
-clock manually before relying on HTTPS synchronization.
+If the clock is corrected, locally queued, unsynced attendance timestamps are
+shifted by the same amount before upload. Already-synchronized attendance
+records are left unchanged to prevent a later clock correction from rewriting
+historical records in Supabase. HTTPS sources require a valid TLS certificate
+chain; if the clock is far enough out that certificate validation fails,
+bootstrap the clock manually before relying on HTTPS synchronization.
 
 ### Important Update Behaviour
 

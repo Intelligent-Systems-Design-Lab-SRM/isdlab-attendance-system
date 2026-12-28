@@ -141,7 +141,7 @@ def synchronize_clock(
             return correction_seconds, False
 
         rows = conn.execute(
-            "SELECT event_id, scanned_at FROM attendance_queue"
+            "SELECT event_id, scanned_at FROM attendance_queue WHERE synced = 0"
         ).fetchall()
         corrected_rows = []
         correction = timedelta(seconds=correction_seconds)
